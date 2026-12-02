@@ -90,7 +90,7 @@ class Array(Column):
         def all_elements(inner_expr: pl.Expr) -> pl.Expr:
             # The elements of a multi-dimensional array are arrays themselves, so the
             # inner rules must be applied one dimension further down for every extra
-            # dimension. This matches the behavior of nested `dy.Array` columns.
+            # dimension.
             for _ in range(len(self.shape) - 1):
                 inner_expr = pl.element().arr.eval(inner_expr).arr.all()
             return expr.arr.eval(inner_expr).arr.all()

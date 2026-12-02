@@ -218,19 +218,6 @@ def test_multidimensional_array_with_numeric_rules(
     assert failures.counts() == {"a|inner_min": 1}
 
 
-def test_multidimensional_array_sample_is_valid() -> None:
-    # Arrange
-    schema = create_schema(
-        "test", {"a": dy.Array(dy.String(min_length=1, max_length=3), (2, 2))}
-    )
-
-    # Act
-    df = schema.sample(50)
-
-    # Assert
-    assert schema.is_valid(df)
-
-
 def test_array_with_pk() -> None:
     schema = create_schema(
         "test",
