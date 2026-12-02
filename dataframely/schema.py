@@ -363,7 +363,13 @@ class Schema(BaseSchema, ABC):
         rules = {
             name: rule
             for name, rule in cls._validation_rules(with_cast=False).items()
-            if set(rule.expr.meta.root_names()).issubset(fixed_columns)
+            if (
+                set(rule.expr.meta.root_names()).issubset(fixed_columns)
+                and (
+                    not rule.expr.meta.has_multiple_outputs()
+                    or set(cls.column_names()).issubset(fixed_columns)
+                )
+            )
         }
         if not rules:
             return
