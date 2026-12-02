@@ -194,6 +194,9 @@ class Schema(BaseSchema, ABC):
                 `overrides`.
             ValueError: If `overrides` are specified as a sequence of mappings and
                 the mappings do not provide the same keys.
+            ValueError: If the values in `overrides` violate rules that only
+                reference columns fully provided via `overrides`, i.e. no valid data
+                frame can be sampled irrespective of the sampled values.
             ValueError: If no valid data frame can be found in the configured maximum
                 number of iterations.
 
@@ -257,6 +260,7 @@ class Schema(BaseSchema, ABC):
                     "`num_rows` is different from the length of the provided overrides."
                 )
             num_rows = values.height
+            cls._check_sampling_overrides(values, missing_override_indices)
         else:
             # In case that neither `num_rows` nor `overrides` are provided, fall back to `1`
             if num_rows is None:
@@ -298,7 +302,7 @@ class Schema(BaseSchema, ABC):
         #  dataframes with length `n`.
         values = values.with_row_index(name="__row_index__")
 
-        result, used_values, remaining_values = cls._sample_filter(
+        result, used_values, remaining_values, failure = cls._sample_filter(
             num_rows,
             g,
             previous_result=cls.create_empty(),
@@ -311,32 +315,19 @@ class Schema(BaseSchema, ABC):
         sampling_rounds = 1
         while len(result) != num_rows:
             if sampling_rounds >= Config.options["max_sampling_iterations"]:
-                relevant_rows = pl.concat(
-                    [
-                        df
-                        for df in [
-                            result,
-                            used_values.drop("__row_index__"),
-                            remaining_values.drop("__row_index__"),
-                        ]
-                    ],
-                    how="diagonal",  # `used_values` and `remaining_values` only contain columns in `overrides`
-                )
-                validation_error = None
-                try:
-                    cls.validate(relevant_rows)
-                except ValidationError as e:
-                    validation_error = str(e)
+                # NOTE: We report the failures of the last sampling iteration (i.e. of
+                #  all previously accepted rows along with the most recently sampled
+                #  rows) as these are the rules that prevented sampling a valid frame.
                 raise ValueError(
                     f"After sampling for {Config.options['max_sampling_iterations']} "
-                    f"iterations, {validation_error or 'no valid data frame was found'}. "
-                    f"Consider increasing the maximum number "
+                    f"iterations, {cls._format_failures(failure)}. "
+                    "Consider increasing the maximum number "
                     "of sampling iterations via `dy.Config` or implement your custom sampling "
                     "logic. Alternatively, passing predefined value to `overrides` "
                     "or implementing `_sampling_overrides` for your schema can also "
                     "help the sampling procedure find a valid data frame."
                 )
-            result, used_values, remaining_values = cls._sample_filter(
+            result, used_values, remaining_values, failure = cls._sample_filter(
                 num_rows - len(result),
                 g,
                 previous_result=result,
@@ -364,6 +355,30 @@ class Schema(BaseSchema, ABC):
         return result  # type: ignore
 
     @classmethod
+    def _check_sampling_overrides(
+        cls, values: pl.DataFrame, missing_value_indices: dict[str, pl.Series]
+    ) -> None:
+        """Check that the overrides do not violate rules that sampling cannot fix."""
+        fixed_columns = [c for c in values.columns if c not in missing_value_indices]
+        rules = {
+            name: rule
+            for name, rule in cls._validation_rules(with_cast=False).items()
+            if set(rule.expr.meta.root_names()).issubset(fixed_columns)
+        }
+        if not rules:
+            return
+
+        failure = cls._failure_info(
+            values.select(fixed_columns).lazy().pipe(cls._with_evaluated_rules, rules),
+            rules,
+        )
+        if failure.counts():
+            raise ValueError(
+                "The provided `overrides` can never yield a valid data frame, "
+                f"{cls._format_failures(failure)}."
+            )
+
+    @classmethod
     def _sample_filter(
         cls,
         num_rows: int,
@@ -373,11 +388,12 @@ class Schema(BaseSchema, ABC):
         remaining_values: pl.DataFrame,
         override_expressions: list[pl.Expr],
         missing_value_indices: dict[str, pl.Series],
-    ) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame]:
+    ) -> tuple[pl.DataFrame, pl.DataFrame, pl.DataFrame, FailureInfo]:
         """Private method to sample a data frame with the schema including subsequent filtering.
 
         Returns:
-            The filtered data frame, the used values, and the remaining values.
+            The filtered data frame, the used values, the remaining values, and the
+            failure info for the rows that were filtered out in this iteration.
         """
         sampled = pl.DataFrame(
             {
@@ -425,7 +441,12 @@ class Schema(BaseSchema, ABC):
         rules = cls._validation_rules(with_cast=False)
         if not rules:
             # We surely included all items from `remaining_values`
-            return combined_dataframe, remaining_values, remaining_values.head(0)
+            return (
+                combined_dataframe,
+                remaining_values,
+                remaining_values.head(0),
+                FailureInfo(lf=pl.LazyFrame(), rule_columns=[]),
+            )
 
         evaluated = combined_dataframe.lazy().pipe(cls._with_evaluated_rules, rules)
         filtered = evaluated.filter(_COLUMN_VALID).select(cls.column_names())
@@ -434,7 +455,12 @@ class Schema(BaseSchema, ABC):
         if concat_values.height == 0:
             # If we didn't provide any values, we can simply return empty data frames
             # with the right schema for used and remaining values
-            return filtered.collect(), concat_values, concat_values
+            return (
+                filtered.collect(),
+                concat_values,
+                concat_values,
+                cls._failure_info(evaluated, rules),
+            )
 
         # NOTE: We can filter `concat_values` using the bitmask from the above filter
         #  operation as the ordering of the custom values is guaranteed to be the
@@ -445,6 +471,7 @@ class Schema(BaseSchema, ABC):
             filtered_df,
             concat_values.filter(evaluated_df.get_column(_COLUMN_VALID)),
             concat_values.filter(~evaluated_df.get_column(_COLUMN_VALID)),
+            cls._failure_info(evaluated_df.lazy(), rules),
         )
 
     @classmethod
@@ -539,16 +566,7 @@ class Schema(BaseSchema, ABC):
         if isinstance(df, pl.DataFrame):
             out, failure = cls.filter(df, cast=cast, **kwargs)
             if len(failure) > 0:
-                counts = failure.counts()
-                raise ValidationError(
-                    format_rule_failures(
-                        list(counts.items()),
-                        failures_from=failure._df.select(counts.keys()),
-                        examples_from=failure.invalid(),
-                        primary_key_columns=cls.primary_key(),
-                        max_examples=Config.options["max_failure_examples"],
-                    )
-                )
+                raise ValidationError(cls._format_failures(failure))
             return out
         else:
             lf = df.lazy().pipe(
@@ -729,6 +747,27 @@ class Schema(BaseSchema, ABC):
         if isinstance(df, pl.DataFrame):
             return result.collect_all(**kwargs)
         return result
+
+    @classmethod
+    def _failure_info(
+        cls, evaluated: pl.LazyFrame, rules: dict[str, Rule]
+    ) -> FailureInfo:
+        """Create the failure info from a frame returned by :meth:`_with_evaluated_rules`."""
+        return FailureInfo(
+            lf=evaluated.filter(~pl.col(_COLUMN_VALID)).drop(_COLUMN_VALID),
+            rule_columns=list(rules.keys()),
+        )
+
+    @classmethod
+    def _format_failures(cls, failure: FailureInfo) -> str:
+        counts = failure.counts()
+        return format_rule_failures(
+            list(counts.items()),
+            failures_from=failure._df.select(counts.keys()),
+            examples_from=failure.invalid(),
+            primary_key_columns=cls.primary_key(),
+            max_examples=Config.options["max_failure_examples"],
+        )
 
     @classmethod
     def _with_evaluated_rules(
