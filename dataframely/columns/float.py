@@ -128,10 +128,6 @@ class _BaseFloat(OrdinalMixin[float], Column):
         kwargs = super()._pydantic_field_kwargs()
         if self.allow_inf == self.allow_nan:
             kwargs["allow_inf_nan"] = self.allow_inf
-        if "le" not in kwargs:
-            kwargs["le"] = self.max_value
-        if "ge" not in kwargs:
-            kwargs["ge"] = self.min_value
         return kwargs
 
     @property
