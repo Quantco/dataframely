@@ -204,11 +204,29 @@ def test_float_min_max() -> None:
     ],
 )
 def test_float_json_schema_bounds(column: Column, expected: dict[str, float]) -> None:
-    """Only bounds set by the user should end up in the JSON schema."""
+    # Arrange
     model = pydantic.create_model("Test", val=column.pydantic_field())
-    schema = model.model_json_schema()["properties"]["val"]
     bound_keys = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+
+    # Act
+    schema = model.model_json_schema()["properties"]["val"]
+
+    # Assert
     assert {k: v for k, v in schema.items() if k in bound_keys} == expected
+
+
+@pytest.mark.parametrize("column_type", [dy.Float, dy.Float32, dy.Float64])
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_float_allow_inf_nan(column_type: type[Column], value: float) -> None:
+    # Arrange
+    column = column_type(allow_inf=True, allow_nan=True)  # type: ignore[call-arg]
+    model = pydantic.create_model("Test", val=column.pydantic_field())
+
+    # Act
+    instance = model(val=value)
+
+    # Assert
+    assert instance.model_dump() == {"val": pytest.approx(value, nan_ok=True)}
 
 
 def test_float_no_inf_nan() -> None:
