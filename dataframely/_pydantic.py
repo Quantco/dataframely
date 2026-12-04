@@ -104,7 +104,5 @@ def get_pydantic_core_schema(
 def get_pydantic_json_schema(
     handler: pydantic.GetJsonSchemaHandler,
 ) -> pydantic.json_schema.JsonSchemaValue:
-    from pydantic_core import core_schema
-
     # This could be made more sophisticated by actually reflecting the schema.
-    return handler(core_schema.dict_schema())
+    return handler(pydantic_core_schema.dict_schema())

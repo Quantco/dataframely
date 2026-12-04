@@ -11,6 +11,7 @@ from typing import IO, TYPE_CHECKING, Any, Generic, NamedTuple, TypeVar
 import polars as pl
 
 from dataframely._base_schema import BaseSchema
+from dataframely._polars import read_parquet_metadata
 
 from ._typing import DataFrame, LazyFrame
 
@@ -232,11 +233,7 @@ class FailureInfo:
         Returns:
             The failure info object.
         """
-        metadata = pl.read_parquet_metadata(
-            source,
-            storage_options=kwargs.get("storage_options"),
-            credential_provider=kwargs.get("credential_provider"),
-        )
+        metadata = read_parquet_metadata(source, **kwargs)
         return cls(
             pl.read_parquet(source, **kwargs).lazy(),
             rule_columns=json.loads(metadata["rule_columns"]),
@@ -260,11 +257,7 @@ class FailureInfo:
         Raises:
             ValueError: If no appropriate metadata can be found.
         """
-        metadata = pl.read_parquet_metadata(
-            source,
-            storage_options=kwargs.get("storage_options"),
-            credential_provider=kwargs.get("credential_provider"),
-        )
+        metadata = read_parquet_metadata(source, **kwargs)
         if "rule_columns" not in metadata:
             raise ValueError(
                 "The parquet metadata does not provide the `rule_columns` key."

@@ -420,13 +420,14 @@ class Schema(BaseSchema, ABC):
         # If we have missing value indices, we need to sample new values for the
         # indices that overlap with indices in the remaining values and replace them
         # in the sampled data frame.
+        row_index_map = remaining_values.select("__row_index__").with_row_index(
+            "__row_index_loop__"
+        )
         for name, indices in missing_value_indices.items():
             remapped_indices = (
                 indices.to_frame("idx")
                 .join(
-                    remaining_values.select("__row_index__").with_row_index(
-                        "__row_index_loop__"
-                    ),
+                    row_index_map,
                     left_on="idx",
                     right_on="__row_index__",
                 )
@@ -460,14 +461,13 @@ class Schema(BaseSchema, ABC):
             )
 
         evaluated = combined_dataframe.lazy().pipe(cls._with_evaluated_rules, rules)
-        filtered = evaluated.filter(_COLUMN_VALID).select(cls.column_names())
 
         concat_values = pl.concat([used_values, remaining_values])
         if concat_values.height == 0:
             # If we didn't provide any values, we can simply return empty data frames
             # with the right schema for used and remaining values
             return (
-                filtered.collect(),
+                evaluated.filter(_COLUMN_VALID).select(cls.column_names()).collect(),
                 concat_values,
                 concat_values,
                 cls._failure_info(evaluated, rules),
@@ -477,9 +477,9 @@ class Schema(BaseSchema, ABC):
         #  operation as the ordering of the custom values is guaranteed to be the
         #  same: `previous_result` and `used_values` contain the same values. Similarly,
         #  `sampled` and `remaining_values` have the same values.
-        filtered_df, evaluated_df = pl.collect_all([filtered, evaluated])
+        evaluated_df = evaluated.collect()
         return (
-            filtered_df,
+            evaluated_df.filter(_COLUMN_VALID).select(cls.column_names()),
             concat_values.filter(evaluated_df.get_column(_COLUMN_VALID)),
             concat_values.filter(~evaluated_df.get_column(_COLUMN_VALID)),
             cls._failure_info(evaluated_df.lazy(), rules),

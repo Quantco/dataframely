@@ -5,8 +5,7 @@ from __future__ import annotations
 
 import math
 import warnings
-from copy import copy
-from typing import Any, cast
+from typing import Any
 
 import polars as pl
 
@@ -14,10 +13,11 @@ from dataframely._compat import sa, sa_TypeEngine
 from dataframely.random import Generator
 
 from ._base import Check, Column
+from ._mixins import InnerColumnMixin
 from .list import _list_primary_key_check
 
 
-class Array(Column):
+class Array(InnerColumnMixin, Column):
     """A fixed-shape array column."""
 
     def __init__(
@@ -77,11 +77,6 @@ class Array(Column):
         self.inner = inner
         self.shape = shape if isinstance(shape, tuple) else (shape,)
 
-    def _bind(self, schema: str, name: str) -> None:
-        super()._bind(schema, name)
-        self.inner = copy(self.inner)
-        self.inner._bind(schema, f"{name}.inner")
-
     @property
     def dtype(self) -> pl.DataType:
         return pl.Array(self.inner.dtype, self.shape)
@@ -138,11 +133,6 @@ class Array(Column):
             nullability = (True, [nullability])
         return (self.nullable, [nullability])
 
-    @property
-    def _python_type(self) -> Any:
-        inner_type = self.inner.pydantic_field()
-        return list[inner_type]  # type: ignore
-
     def _pydantic_field_kwargs(self) -> dict[str, Any]:
         if len(self.shape) != 1:
             warnings.warn(
@@ -165,10 +155,3 @@ class Array(Column):
             all_elements.reshape((n, *self.shape)),
             null_probability=self._null_probability,
         )
-
-    def _attributes_match(
-        self, lhs: Any, rhs: Any, name: str, column_expr: pl.Expr
-    ) -> bool:
-        if name == "inner":
-            return cast(Column, lhs).matches(cast(Column, rhs), pl.element())
-        return super()._attributes_match(lhs, rhs, name, column_expr)

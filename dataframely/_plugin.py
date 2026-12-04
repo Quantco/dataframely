@@ -91,7 +91,7 @@ def all_rules_required(
     """
     rules_list = [rules] if isinstance(rules, pl.Expr) else list(rules)
     num_rule_columns = len(rules_list)
-    data_columns_list = list(data_columns) if data_columns is not None else []
+    data_columns_list = list(data_columns)
     return register_plugin_function(
         plugin_path=PLUGIN_PATH,
         function_name="all_rules_required",
