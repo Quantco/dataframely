@@ -360,6 +360,11 @@ class Schema(BaseSchema, ABC):
     ) -> None:
         """Check that the overrides do not violate rules that sampling cannot fix."""
         fixed_columns = [c for c in values.columns if c not in missing_value_indices]
+        # NOTE: `root_names` does not include columns that are selected via wildcards
+        #  or selectors (e.g. `pl.all()`, `pl.exclude("a")` or `cs.numeric()`) as
+        #  these are only expanded once the schema of the data frame is known. Such
+        #  expressions are reported to have "multiple outputs", even if the rule as a
+        #  whole evaluates to a single boolean column (e.g. via `pl.all_horizontal`).
         rules = {
             name: rule
             for name, rule in cls._validation_rules(with_cast=False).items()
