@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-from copy import copy
 from itertools import chain
 from typing import Any, cast
 
@@ -16,10 +15,11 @@ from dataframely._polars import PolarsDataType
 from dataframely.random import Generator
 
 from ._base import Check, Column
+from ._mixins import InnerColumnMixin
 from .struct import Struct
 
 
-class List(Column):
+class List(InnerColumnMixin, Column):
     """A list column."""
 
     def __init__(
@@ -46,8 +46,6 @@ class List(Column):
                 `primary_key=True` set, the fields' settings do not take effect.
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
                 this checks uniqueness for this column independently. Multiple columns
@@ -88,11 +86,6 @@ class List(Column):
         self.inner = inner
         self.min_length = min_length
         self.max_length = max_length
-
-    def _bind(self, schema: str, name: str) -> None:
-        super()._bind(schema, name)
-        self.inner = copy(self.inner)
-        self.inner._bind(schema, f"{name}.inner")
 
     @property
     def dtype(self) -> pl.DataType:
@@ -148,11 +141,6 @@ class List(Column):
     def _arrow_nullability(self) -> tuple[bool, list[Any]]:
         return (self.nullable, [self.inner._arrow_nullability()])
 
-    @property
-    def _python_type(self) -> Any:
-        inner_type = self.inner.pydantic_field()
-        return list[inner_type]  # type: ignore
-
     def _pydantic_field_kwargs(self) -> dict[str, Any]:
         kwargs = super()._pydantic_field_kwargs()
         if self.min_length is not None:
@@ -187,13 +175,6 @@ class List(Column):
         return generator._apply_null_mask(
             pl.Series(list_elements), null_probability=self._null_probability
         )
-
-    def _attributes_match(
-        self, lhs: Any, rhs: Any, name: str, column_expr: pl.Expr
-    ) -> bool:
-        if name == "inner":
-            return cast(Column, lhs).matches(cast(Column, rhs), pl.element())
-        return super()._attributes_match(lhs, rhs, name, column_expr)
 
 
 def _list_primary_key_check(
