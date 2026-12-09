@@ -123,6 +123,8 @@ class Enum(Column):
                 *self.categories, name=self.sqlalchemy_enum_name or self._name
             )
         category_lengths = [len(c) for c in self.categories]
+        if not category_lengths:
+            return sa.String()
         if all(length == category_lengths[0] for length in category_lengths):
             return sa.CHAR(category_lengths[0])
         return sa.String(max(category_lengths))
