@@ -396,17 +396,11 @@ class Generator:
             if not timedelta_matches_resolution(max, resolution):
                 raise ValueError("`max` does not match resolution.")
 
-        min_microseconds = (
-            min.microseconds + (min.seconds + min.days * SECONDS_PER_DAY) * 10**6
-        )
-        max_microseconds = (
-            max.microseconds + (max.seconds + max.days * SECONDS_PER_DAY) * 10**6
-        )
         result = (
             self.sample_int(
                 n,
-                min=min_microseconds,
-                max=max_microseconds,
+                min=min // dt.timedelta(microseconds=1),
+                max=max // dt.timedelta(microseconds=1),
                 null_probability=null_probability,
             )
         ).cast(pl.Duration(time_unit=time_unit))

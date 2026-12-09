@@ -234,13 +234,13 @@ class SchemaMeta(ABCMeta):
     @staticmethod
     def _get_metadata(source: Mapping[str, Any]) -> Metadata:
         result = Metadata()
-        for attr, value in {
-            k: v for k, v in source.items() if not k.startswith("__")
-        }.items():
+        for attr, value in source.items():
+            if attr.startswith("__"):
+                continue
             if isinstance(value, Column):
                 if (col_name := value.alias or attr) in result.columns:
                     raise ImplementationError(f"Column {col_name!r} is duplicated.")
-                result.columns[value.alias or attr] = value
+                result.columns[col_name] = value
             if isinstance(value, RuleFactory):
                 # We must ensure that custom rules do not clash with internal rules.
                 if attr == "primary_key":
@@ -284,9 +284,10 @@ class BaseSchema(metaclass=SchemaMeta):
     def columns(cls) -> dict[str, Column]:
         """The column definitions of this schema."""
         columns: dict[str, Column] = getattr(cls, _COLUMN_ATTR)
-        for name in columns.keys():
+        schema_id = f"{cls.__module__}:{cls.__name__}"
+        for name, column in columns.items():
             # Dynamically set the name and source schema of the columns.
-            columns[name]._bind(f"{cls.__module__}:{cls.__name__}", name)
+            column._bind(schema_id, name)
         return columns
 
     @classmethod

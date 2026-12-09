@@ -13,10 +13,8 @@ from typing import Any, Concatenate, Literal, ParamSpec, Self, TypeVar, cast
 
 import polars as pl
 
-from dataframely._native import format_rule_failures
 from dataframely._plugin import all_rules_required
-from dataframely._polars import FrameType, collect_all_if
-from dataframely.config import Config
+from dataframely._polars import FrameType, collect_all_if, read_parquet_metadata
 from dataframely.exc import ValidationError
 from dataframely.filter_result import FailureInfo
 from dataframely.random import Generator
@@ -405,19 +403,12 @@ class Collection(BaseCollection, ABC):
                 **kwargs,
             )
             if any(len(failure) > 0 for failure in failures.values()):
-                errors: dict[str, str] = {}
-                for member, failure in failures.items():
-                    if len(failure) == 0:
-                        continue
-
-                    counts = failure.counts()
-                    errors[member] = format_rule_failures(
-                        list(counts.items()),
-                        failures_from=failure._df.select(counts.keys()),
-                        examples_from=failure.invalid(),
-                        primary_key_columns=cls.member_schemas()[member].primary_key(),
-                        max_examples=Config.options["max_failure_examples"],
-                    )
+                member_schemas = cls.member_schemas()
+                errors = {
+                    member: member_schemas[member]._format_failures(failure)
+                    for member, failure in failures.items()
+                    if len(failure) > 0
+                }
 
                 details = [
                     f" > Member '{member}' failed validation:\n"
@@ -467,8 +458,8 @@ class Collection(BaseCollection, ABC):
                                 filter_names,
                                 null_is_valid=False,
                                 schema_name=name,
-                                data_columns=cls.common_primary_key(),
-                                primary_key_columns=cls.common_primary_key(),
+                                data_columns=primary_key,
+                                primary_key_columns=primary_key,
                             )
                         )
                         .drop(filter_names)
@@ -637,8 +628,6 @@ class Collection(BaseCollection, ABC):
                 name: filter.logic(result_cls).select(primary_key)
                 for name, filter in filters.items()
             }
-            keep = collect_all_if(keep, not lazy, **kwargs)
-
             drop: dict[str, pl.LazyFrame] = {
                 f"{failure_propagating_member}|failure_propagation": (
                     failures[failure_propagating_member]
@@ -647,7 +636,10 @@ class Collection(BaseCollection, ABC):
                 )
                 for failure_propagating_member in failure_propagating_members
             }
-            drop = collect_all_if(drop, not lazy, **kwargs)
+            # Keep and drop frames are independent: collect them together.
+            collected = collect_all_if({**keep, **drop}, not lazy, **kwargs)
+            keep = {name: collected[name] for name in keep}
+            drop = {name: collected[name] for name in drop}
 
             # Now we can iterate over the results and left-join onto each individual
             # filter to obtain independent boolean indicators of whether to keep the row.
@@ -657,10 +649,10 @@ class Collection(BaseCollection, ABC):
                 if member_info.ignored_in_filters:
                     continue
 
-                lf_with_eval = filtered.lazy()
+                lf_with_eval = filtered
                 for name, filter_keep in keep.items():
                     lf_with_eval = lf_with_eval.join(
-                        filter_keep.lazy().with_columns(pl.lit(True).alias(name)),
+                        filter_keep.with_columns(pl.lit(True).alias(name)),
                         on=primary_key,
                         how="left",
                         maintain_order="left",
@@ -700,7 +692,7 @@ class Collection(BaseCollection, ABC):
                 failure = failures[member_name]
                 filtered_failure = lf_with_eval.filter(
                     ~pl.all_horizontal(all_filter_columns)
-                ).lazy()
+                )
 
                 # If we cast previously, `failure` and `filtered_failure` have different
                 # dtypes for the source data: `failure` keeps the original dtypes while
@@ -775,7 +767,7 @@ class Collection(BaseCollection, ABC):
             may fail, especially if `primary_keys` does not contain all columns
             for all common primary keys.
         """
-        if any(member.ignored_in_filters for member in self.members().values()):
+        if self.ignored_members():
             raise ValueError(
                 "The join operation is not supported for collections with members that are ignored in filters."
             )
@@ -995,11 +987,7 @@ class Collection(BaseCollection, ABC):
             path = os.path.join(str(directory), f"{member}.parquet")
             if info.is_optional:
                 try:
-                    pl.read_parquet_metadata(
-                        path,
-                        storage_options=kwargs.get("storage_options"),
-                        credential_provider=kwargs.get("credential_provider"),
-                    )
+                    read_parquet_metadata(path, **kwargs)
                 except FileNotFoundError:
                     continue
             members[member] = pl.scan_parquet(path, **kwargs)
@@ -1011,7 +999,7 @@ class Collection(BaseCollection, ABC):
 
     @classmethod
     def _validate_lazy_param(cls, lazy: bool, /) -> None:
-        if lazy and any(not member.is_lazy for member in cls.members().values()):
+        if lazy and cls.eager_members():
             raise ValueError(
                 "Cannot use `lazy=True` on a collection with eager members."
             )

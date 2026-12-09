@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar
+from copy import copy
+from typing import TYPE_CHECKING, Any, Generic, Protocol, Self, TypeVar, cast
 
 import polars as pl
 
@@ -105,3 +106,29 @@ class IsInMixin(Generic[U], Base):
         if self.is_in is not None:
             result["is_in"] = expr.is_in(self.is_in)
         return result
+
+
+# -------------------------------- INNER COLUMN MIXIN -------------------------------- #
+
+
+class InnerColumnMixin(Base):
+    """Mixin for container columns with a single ``inner`` column (lists, arrays)."""
+
+    inner: "Column"
+
+    def _bind(self, schema: str, name: str) -> None:
+        super()._bind(schema, name)
+        self.inner = copy(self.inner)
+        self.inner._bind(schema, f"{name}.inner")
+
+    @property
+    def _python_type(self) -> Any:
+        inner_type = self.inner.pydantic_field()
+        return list[inner_type]  # type: ignore
+
+    def _attributes_match(
+        self, lhs: Any, rhs: Any, name: str, column_expr: pl.Expr
+    ) -> bool:
+        if name == "inner":
+            return cast("Column", lhs).matches(cast("Column", rhs), pl.element())
+        return super()._attributes_match(lhs, rhs, name, column_expr)
