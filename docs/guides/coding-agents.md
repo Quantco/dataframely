@@ -70,6 +70,5 @@ bottleneck is the generation of appropriate test data. Check out
 generate realistic test data that meets the constraints of your schema. We recommend requiring your coding agent to
 write tests using this functionality to verify its work.
 
-<!-- prettier-ignore -->
 > [!NOTE]
 > The official skill already tells your coding agent how to best write unit tests with dataframely.

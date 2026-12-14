@@ -103,11 +103,13 @@ If any row in `df` is invalid, i.e., any rule defined on individual columns or t
 `False`, a validation exception is raised.
 Here, we have invalid data in the `num_bedrooms` and `zip_code` columns.
 
-    RuleValidationError: 2 rules failed validation:
-    * Column 'num_bedrooms' failed validation for 1 rules:
-    - 'nullability' failed for 2 rows
-    * Column 'zip_code' failed validation for 1 rules:
-    - 'min_length' failed for 1 rows
+```
+RuleValidationError: 2 rules failed validation:
+* Column 'num_bedrooms' failed validation for 1 rules:
+- 'nullability' failed for 2 rows
+* Column 'zip_code' failed validation for 1 rules:
+- 'min_length' failed for 1 rows
+```
 
 Otherwise, if all rows in `df` are valid, `validate` returns a validated data frame of type
 `dy.DataFrame[HouseSchema]`.

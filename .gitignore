@@ -1,8 +1,3 @@
-<<<<<<< before updating
-# Explicitly unignore hidden files for ripgrep. Individual folders can still
-# be ignored in the blocks below.
-!.*
-
 ### direnv ###
 .direnv
 
@@ -23,15 +18,6 @@
 
 ### macOS ###
 # General
-||||||| last update
-# Explicitly unignore hidden files for ripgrep. Individual folders can still
-# be ignored in the blocks below.
-!.*
-
-# macOS
-=======
-# macOS
->>>>>>> after updating
 .DS_Store
 
 # IDEs

@@ -101,7 +101,13 @@ ignore_missing_imports = true
 module = ["pyarrow.*", "pytest_benchmark.*", "sklearn.*"]
 
 [tool.rumdl]
-disable = ["MD013"]
+# MD025: some documents intentionally use multiple top-level headings
+# MD040: MyST directives (e.g. ```{note}) are not recognized as code block languages
+# MD076: lists mixing single- and multi-line items are formatted compactly
+disable = ["MD013", "MD025", "MD040", "MD076"]
+
+[tool.rumdl.per-file-ignores]
+"README.md" = ["MD033", "MD041"]
 
 [tool.typos.default.extend-identifiers]
 plain_serializer_function_ser_schema = "plain_serializer_function_ser_schema"
