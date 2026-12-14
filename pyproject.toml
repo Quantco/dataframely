@@ -100,6 +100,9 @@ warn_unused_ignores = true
 ignore_missing_imports = true
 module = ["pyarrow.*", "pytest_benchmark.*", "sklearn.*"]
 
+[tool.rumdl]
+disable = ["MD013"]
+
 [tool.typos.default.extend-identifiers]
 plain_serializer_function_ser_schema = "plain_serializer_function_ser_schema"
 
