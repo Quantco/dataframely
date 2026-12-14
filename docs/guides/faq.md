@@ -32,7 +32,7 @@ class UserSchema(dy.Schema):
 
 ## How do I fix the ruff error `First argument of a method should be named self`?
 
-See our documentation on [group rules](./quickstart.md#group-rules).
+See our documentation on [group rules](./quickstart.md#custom-rules).
 
 ## How do I get a {class}`~dataframely.Schema` for my dataframe?
 
