@@ -7,7 +7,6 @@ from typing import Any
 
 import polars as pl
 import pytest
-import sqlalchemy as sa
 
 import dataframely as dy
 from dataframely.testing.factory import create_schema
@@ -176,6 +175,7 @@ def test_sqlalchemy_enum_flags() -> None:
 
 
 def test_sqlalchemy_dtype_without_categories() -> None:
+    sa = pytest.importorskip("sqlalchemy")
     dtype = dy.Enum([]).sqlalchemy_dtype(sa.dialects.postgresql.dialect())
     assert isinstance(dtype, sa.String)
     assert dtype.length is None
