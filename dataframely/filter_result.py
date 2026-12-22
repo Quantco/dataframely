@@ -111,9 +111,10 @@ class FailureInfo:
         """Same as :meth:`invalid` but with additional columns indicating the results of each individual rule.
 
         For each row, this includes:
-            1. All columns of the original data frame.
-            2. One column for each rule indicating whether the value of the column
-             is `valid`, `invalid`, or `unknown`.
+
+        1. All columns of the original data frame.
+        2. One column for each rule indicating whether the value of the column
+           is `valid`, `invalid`, or `unknown`.
 
         If a rule column has a value of `unknown` for a given row, that means the rule
         could not be evaluated reliably.
