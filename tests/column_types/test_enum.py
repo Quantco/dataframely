@@ -174,6 +174,7 @@ def test_sqlalchemy_enum_flags() -> None:
     assert column.categories == ["a", "b"]
 
 
+@pytest.mark.with_optionals
 def test_sqlalchemy_dtype_without_categories() -> None:
     sa = pytest.importorskip("sqlalchemy")
     dtype = dy.Enum([]).sqlalchemy_dtype(sa.dialects.postgresql.dialect())
