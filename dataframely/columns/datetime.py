@@ -5,7 +5,8 @@ from __future__ import annotations
 
 import datetime as dt
 import warnings
-from typing import Any, cast
+from collections.abc import Callable
+from typing import Any, TypeVar, cast
 
 import polars as pl
 from polars._typing import TimeUnit
@@ -23,6 +24,9 @@ from dataframely.random import Generator
 from ._base import Check, Column
 from ._mixins import OrdinalMixin
 from ._utils import first_non_null, map_optional
+
+T = TypeVar("T")
+
 
 # ------------------------------------------------------------------------------------ #
 
@@ -51,8 +55,6 @@ class Date(OrdinalMixin[dt.date], Column):
         Args:
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
                 If `True`, `nullable` is automatically set to `False`.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
@@ -94,18 +96,15 @@ class Date(OrdinalMixin[dt.date], Column):
             offset_time = pl.Series([EPOCH_DATETIME]).dt.offset_by(resolution).dt.time()
             if offset_time.item() != dt.time():
                 raise ValueError("`resolution` is too fine for dates.")
-        if resolution is not None and min is not None:
-            if not date_matches_resolution(min, resolution):
-                raise ValueError("`min` does not match resolution.")
-        if resolution is not None and min_exclusive is not None:
-            if not date_matches_resolution(min_exclusive, resolution):
-                raise ValueError("`min_exclusive` does not match resolution.")
-        if resolution is not None and max is not None:
-            if not date_matches_resolution(max, resolution):
-                raise ValueError("`max` does not match resolution.")
-        if resolution is not None and max_exclusive is not None:
-            if not date_matches_resolution(max_exclusive, resolution):
-                raise ValueError("`max_exclusive` does not match resolution.")
+        if resolution is not None:
+            _check_bounds_match_resolution(
+                date_matches_resolution,
+                resolution,
+                min=min,
+                min_exclusive=min_exclusive,
+                max=max,
+                max_exclusive=max_exclusive,
+            )
 
         super().__init__(
             nullable=nullable,
@@ -192,8 +191,6 @@ class Time(OrdinalMixin[dt.time], Column):
         Args:
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
                 If `True`, `nullable` is automatically set to `False`.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
@@ -235,18 +232,15 @@ class Time(OrdinalMixin[dt.time], Column):
             offset_date = pl.Series([EPOCH_DATETIME]).dt.offset_by(resolution).dt.date()
             if offset_date.item() != EPOCH_DATETIME.date():
                 raise ValueError("`resolution` is too coarse for times.")
-        if resolution is not None and min is not None:
-            if not time_matches_resolution(min, resolution):
-                raise ValueError("`min` does not match resolution.")
-        if resolution is not None and min_exclusive is not None:
-            if not time_matches_resolution(min_exclusive, resolution):
-                raise ValueError("`min_exclusive` does not match resolution.")
-        if resolution is not None and max is not None:
-            if not time_matches_resolution(max, resolution):
-                raise ValueError("`max` does not match resolution.")
-        if resolution is not None and max_exclusive is not None:
-            if not time_matches_resolution(max_exclusive, resolution):
-                raise ValueError("`max_exclusive` does not match resolution.")
+        if resolution is not None:
+            _check_bounds_match_resolution(
+                time_matches_resolution,
+                resolution,
+                min=min,
+                min_exclusive=min_exclusive,
+                max=max,
+                max_exclusive=max_exclusive,
+            )
 
         super().__init__(
             nullable=nullable,
@@ -341,8 +335,6 @@ class Datetime(OrdinalMixin[dt.datetime], Column):
         Args:
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
                 If `True`, `nullable` is automatically set to `False`.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
@@ -384,18 +376,15 @@ class Datetime(OrdinalMixin[dt.datetime], Column):
             metadata: A dictionary of metadata to attach to the column.
             description: A human-readable description of the column.
         """
-        if resolution is not None and min is not None:
-            if not datetime_matches_resolution(min, resolution):
-                raise ValueError("`min` does not match resolution.")
-        if resolution is not None and min_exclusive is not None:
-            if not datetime_matches_resolution(min_exclusive, resolution):
-                raise ValueError("`min_exclusive` does not match resolution.")
-        if resolution is not None and max is not None:
-            if not datetime_matches_resolution(max, resolution):
-                raise ValueError("`max` does not match resolution.")
-        if resolution is not None and max_exclusive is not None:
-            if not datetime_matches_resolution(max_exclusive, resolution):
-                raise ValueError("`max_exclusive` does not match resolution.")
+        if resolution is not None:
+            _check_bounds_match_resolution(
+                datetime_matches_resolution,
+                resolution,
+                min=min,
+                min_exclusive=min_exclusive,
+                max=max,
+                max_exclusive=max_exclusive,
+            )
 
         super().__init__(
             nullable=nullable,
@@ -506,8 +495,6 @@ class Duration(OrdinalMixin[dt.timedelta], Column):
         Args:
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
                 If `True`, `nullable` is automatically set to `False`.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
@@ -546,18 +533,15 @@ class Duration(OrdinalMixin[dt.timedelta], Column):
             metadata: A dictionary of metadata to attach to the column.
             description: A human-readable description of the column.
         """
-        if resolution is not None and min is not None:
-            if not timedelta_matches_resolution(min, resolution):
-                raise ValueError("`min` does not match resolution.")
-        if resolution is not None and min_exclusive is not None:
-            if not timedelta_matches_resolution(min_exclusive, resolution):
-                raise ValueError("`min_exclusive` does not match resolution.")
-        if resolution is not None and max is not None:
-            if not timedelta_matches_resolution(max, resolution):
-                raise ValueError("`max` does not match resolution.")
-        if resolution is not None and max_exclusive is not None:
-            if not timedelta_matches_resolution(max_exclusive, resolution):
-                raise ValueError("`max_exclusive` does not match resolution.")
+        if resolution is not None:
+            _check_bounds_match_resolution(
+                timedelta_matches_resolution,
+                resolution,
+                min=min,
+                min_exclusive=min_exclusive,
+                max=max,
+                max_exclusive=max_exclusive,
+            )
 
         super().__init__(
             nullable=nullable,
@@ -627,6 +611,16 @@ class Duration(OrdinalMixin[dt.timedelta], Column):
 
 
 # --------------------------------------- UTILS -------------------------------------- #
+
+
+def _check_bounds_match_resolution(
+    matches_resolution: Callable[[T, str], bool],
+    resolution: str,
+    **bounds: T | None,
+) -> None:
+    for name, bound in bounds.items():
+        if bound is not None and not matches_resolution(bound, resolution):
+            raise ValueError(f"`{name}` does not match resolution.")
 
 
 def _next_date(t: dt.date, resolution: str | None) -> dt.date | None:

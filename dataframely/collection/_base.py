@@ -209,7 +209,7 @@ class CollectionMeta(ABCMeta):
                 annotate_func = source["__annotate_func__"]
                 # __annotate_func__ can be None in Python 3.14 when a class
                 # has no annotations or in certain metaclass scenarios
-                if annotate_func is not None and callable(annotate_func):
+                if callable(annotate_func):
                     annotations = annotate_func(Format.VALUE)
         for attr, kls in annotations.items():
             result.members[attr] = CollectionMeta._derive_member_info(
@@ -217,10 +217,8 @@ class CollectionMeta(ABCMeta):
             )
 
         # Get all filters by traversing the source
-        for attr, value in {
-            k: v for k, v in source.items() if not k.startswith("__")
-        }.items():
-            if isinstance(value, Filter):
+        for attr, value in source.items():
+            if not attr.startswith("__") and isinstance(value, Filter):
                 result.filters[attr] = value
 
         return result
@@ -375,14 +373,9 @@ class BaseCollection(metaclass=CollectionMeta):
     @classmethod
     def common_primary_key(cls) -> list[str]:
         """The primary keys shared by non ignored members of the collection."""
+        schemas = cls.member_schemas()
         return sorted(
-            _common_primary_key(
-                [
-                    member.schema
-                    for member in cls.members().values()
-                    if not member.ignored_in_filters
-                ]
-            )
+            _common_primary_key([schemas[name] for name in cls.non_ignored_members()])
         )
 
     @classmethod

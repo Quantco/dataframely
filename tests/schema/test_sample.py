@@ -229,13 +229,78 @@ def test_sample_invalid_override_values_raises(
     with pytest.raises(
         ValueError,
         match=(
-            r"After sampling for 100 iterations, 1 rules failed validation:"
+            r"The provided `overrides` can never yield a valid data frame, "
+            r"1 rules failed validation:"
             rf"\n \* Column '{failed_column}' failed validation for 1 rules:"
-            rf"\n   - '{failed_rule}' failed for {failed_rows} rows."
+            rf"\n   - '{failed_rule}' failed for {failed_rows} rows.$"
         ),
     ):
-        with dy.Config(max_sampling_iterations=100):  # speed up the test
-            MyAdvancedSchema.sample(overrides=overrides)
+        MyAdvancedSchema.sample(overrides=overrides)
+
+
+class FailFastSchema(dy.Schema):
+    id = dy.Int64(primary_key=True)
+    a = dy.Int64(min=0, max=10)
+    b = dy.Float64(min=0.0)
+
+
+@pytest.mark.parametrize(
+    "schema,overrides,failed_rule,failed_rows",
+    [
+        # Column rule; rules on sampled columns must not be reported
+        (FailFastSchema, [{"id": 1, "a": 4}, {"id": 2, "a": 12}], "max", 1),
+        # Primary key
+        (FailFastSchema, [{"id": 1}, {"id": 1}, {"id": 2}], "primary_key", 2),
+        # Explicit null for non-nullable column
+        (FailFastSchema, {"id": [1, 2], "a": [1, None]}, "nullability", 1),
+        # Group rule which only references the overridden `a`; `b` is sampled
+        (ComplexSchema, {"a": [1, 2, 2]}, "minimum_two_per_a", 1),
+        # Custom rule with all columns overridden
+        (CheckSchema, {"a": [1, 2], "b": [0, 3]}, "a_ge_b", 1),
+        # Aggregating column check without holes
+        (
+            create_schema("test", {"a": dy.Int64(check=lambda c: c.sum() > 100)}),
+            {"a": [1, 2]},
+            "check",
+            2,
+        ),
+    ],
+)
+def test_sample_invalid_overrides_fail_fast(
+    schema: type[dy.Schema],
+    overrides: Any,
+    failed_rule: str,
+    failed_rows: int,
+) -> None:
+    # A large number of iterations ensures that we fail before sampling
+    with dy.Config(max_sampling_iterations=1_000_000):
+        with pytest.raises(
+            ValueError,
+            match=(
+                r"^The provided `overrides` can never yield a valid data frame, "
+                r"1 rules failed validation:\n[\s\S]*"
+                rf"'{failed_rule}' failed for {failed_rows} rows.$"
+            ),
+        ):
+            schema.sample(overrides=overrides)
+
+
+def test_sample_override_holes_are_not_checked() -> None:
+    # Missing keys in row-layout overrides are sampled and must not be reported as
+    # null values.
+    df = FailFastSchema.sample(overrides=[{"id": 1, "a": 1}, {"id": 2}, {"a": 2}])
+    FailFastSchema.validate(df)
+    assert df.get_column("a").to_list()[::2] == [1, 2]
+
+
+def test_sample_override_check_referencing_other_column() -> None:
+    # Checks referencing other columns cannot be evaluated on the overrides alone
+    schema = create_schema(
+        "test",
+        {"a": dy.Int64(), "b": dy.Int64(check=lambda c: c >= pl.col("a"))},
+    )
+    df = schema.sample(overrides={"b": [2**62, 2**62 + 1]})
+    schema.validate(df)
 
 
 def test_sample_empty_override_sequence() -> None:

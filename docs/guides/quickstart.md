@@ -128,13 +128,15 @@ If any row in `df` is invalid, i.e., any rule defined on individual columns or t
 `False`, a validation exception is raised.
 Here, we have invalid data in the `num_bedrooms` and `zip_code` columns, and some rows violate the custom rules.
 
-    ValidationError: 4 rules failed validation:
-     - 'reasonable_bathroom_to_bedroom_ratio' failed for 1 rows
-     - 'minimum_zip_code_count' failed for 2 rows
-     * Column 'num_bedrooms' failed validation for 1 rules:
-       - 'nullability' failed for 2 rows
-     * Column 'zip_code' failed validation for 1 rules:
-       - 'min_length' failed for 1 rows
+```
+ValidationError: 4 rules failed validation:
+ - 'reasonable_bathroom_to_bedroom_ratio' failed for 1 rows
+ - 'minimum_zip_code_count' failed for 2 rows
+ * Column 'num_bedrooms' failed validation for 1 rules:
+   - 'nullability' failed for 2 rows
+ * Column 'zip_code' failed validation for 1 rules:
+   - 'min_length' failed for 1 rows
+```
 
 Otherwise, if all rows in `df` are valid, `validate` returns a validated data frame of type
 `dy.DataFrame[HouseSchema]`.

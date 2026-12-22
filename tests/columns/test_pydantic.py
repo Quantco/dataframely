@@ -187,6 +187,48 @@ def test_float_min_max() -> None:
         model(val=1.1)
 
 
+@pytest.mark.parametrize(
+    ("column", "expected"),
+    [
+        (dy.Float(), {}),
+        (dy.Float32(), {}),
+        (dy.Float64(), {}),
+        (dy.Float64(min=0.0), {"minimum": 0.0}),
+        (dy.Float64(max=1.0), {"maximum": 1.0}),
+        (dy.Float64(min_exclusive=0.0), {"exclusiveMinimum": 0.0}),
+        (dy.Float64(max_exclusive=1.0), {"exclusiveMaximum": 1.0}),
+        (
+            dy.Float64(min=0.0, max_exclusive=1.0),
+            {"minimum": 0.0, "exclusiveMaximum": 1.0},
+        ),
+    ],
+)
+def test_float_json_schema_bounds(column: Column, expected: dict[str, float]) -> None:
+    # Arrange
+    model = pydantic.create_model("Test", val=column.pydantic_field())
+    bound_keys = {"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum"}
+
+    # Act
+    schema = model.model_json_schema()["properties"]["val"]
+
+    # Assert
+    assert {k: v for k, v in schema.items() if k in bound_keys} == expected
+
+
+@pytest.mark.parametrize("column_type", [dy.Float, dy.Float32, dy.Float64])
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+def test_float_allow_inf_nan(column_type: type[Column], value: float) -> None:
+    # Arrange
+    column = column_type(allow_inf=True, allow_nan=True)  # type: ignore[call-arg]
+    model = pydantic.create_model("Test", val=column.pydantic_field())
+
+    # Act
+    instance = model(val=value)
+
+    # Assert
+    assert instance.model_dump() == {"val": pytest.approx(value, nan_ok=True)}
+
+
 def test_float_no_inf_nan() -> None:
     col = dy.Float64(allow_inf=False, allow_nan=False)
     model = pydantic.create_model("Test", val=col.pydantic_field())

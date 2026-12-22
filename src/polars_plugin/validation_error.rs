@@ -3,12 +3,10 @@ use std::ops::Not;
 use itertools::Itertools;
 use num_format::{Locale, ToFormattedString};
 use polars::prelude::*;
-use pyo3::{create_exception, exceptions::PyException, prelude::*};
+use pyo3::prelude::*;
 use pyo3_polars::PyDataFrame;
 
 use super::RuleFailure;
-
-create_exception!(exc, PyRuleValidationError, PyException);
 
 /* -------------------------------------- VALIDATION ERROR ------------------------------------- */
 

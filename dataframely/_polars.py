@@ -41,6 +41,15 @@ def timedelta_matches_resolution(d: dt.timedelta, resolution: str) -> bool:
     return datetime_matches_resolution(EPOCH_DATETIME + d, resolution)
 
 
+def read_parquet_metadata(source: Any, **kwargs: Any) -> dict[str, str]:
+    """Read parquet metadata, forwarding the relevant options of a read/scan call."""
+    return pl.read_parquet_metadata(
+        source,
+        storage_options=kwargs.get("storage_options"),
+        credential_provider=kwargs.get("credential_provider"),
+    )
+
+
 def collect_if(lf: pl.LazyFrame, condition: bool, **kwargs: Any) -> pl.LazyFrame:
     """Collect a lazy frame based on `condition`."""
     if condition:

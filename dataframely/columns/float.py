@@ -45,8 +45,6 @@ class _BaseFloat(OrdinalMixin[float], Column):
         Args:
             nullable: Whether this column may contain null values.
                 Explicitly set `nullable=True` if you want your column to be nullable.
-                In a future release, `nullable=False` will be the default if `nullable`
-                is not specified.
             primary_key: Whether this column is part of the primary key of the schema.
                 If `True`, `nullable` is automatically set to `False`.
             unique: Whether this column must contain unique values. Unlike `primary_key`,
@@ -128,10 +126,6 @@ class _BaseFloat(OrdinalMixin[float], Column):
         kwargs = super()._pydantic_field_kwargs()
         if self.allow_inf == self.allow_nan:
             kwargs["allow_inf_nan"] = self.allow_inf
-        if "le" not in kwargs:
-            kwargs["le"] = self.max_value
-        if "ge" not in kwargs:
-            kwargs["ge"] = self.min_value
         return kwargs
 
     @property

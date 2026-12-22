@@ -3,8 +3,7 @@
 It is often useful to store data in a SQL-based database server. `dataframely` aims to make this easy by
 providing a simple mechanism for translating your `dataframely` schemas to SQL table definitions.
 
-There are many different flavors of SQL syntax. To avoid reinventing the wheel, we use [
-`sqlalchemy`](https://www.sqlalchemy.org/) as an abstraction
+There are many different flavors of SQL syntax. To avoid reinventing the wheel, we use [`sqlalchemy`](https://www.sqlalchemy.org/) as an abstraction
 layer between python and SQL.
 
 ## Individual tables
