@@ -330,6 +330,7 @@ class Generator:
             n: The number of datetimes to sample.
             min: The minimum datetime to sample (inclusive).
             max: The maximum datetime to sample (exclusive). '10000-01-01' when `None`.
+                For `ns`, samples lie between 1678-01-02 and 2262-04-11.
             resolution: The resolution that datetimes in the column must have. This uses
                 the formatting language used by :mod:`polars` datetime `round`
                 method.
@@ -354,17 +355,25 @@ class Generator:
             if max is not None
             else _default_max_datetime_microseconds(time_zone)
         )
+        if time_unit == "ns":
+            # `max` is exclusive, so the last safe value itself stays available.
+            min_datetime = np.maximum(min_datetime, _NANOSECOND_BOUNDS[0])
+            max_datetime = np.minimum(max_datetime, _NANOSECOND_BOUNDS[1] + 1)
         result = (
-            self.sample_int(
-                n, min=min_datetime, max=max_datetime, null_probability=null_probability
+            self._sample_microseconds(
+                n,
+                min=min_datetime,
+                max=max_datetime,
+                time_unit=time_unit,
+                null_probability=null_probability,
             )
             # NOTE: polars tracks datetimes relative to epoch
             - _datetime_to_microseconds(EPOCH_DATETIME)
-        ).cast(pl.Datetime(time_unit=time_unit, time_zone=time_zone))
+        ).cast(pl.Datetime(time_unit="us", time_zone=time_zone))
 
         if resolution is not None:
-            return result.dt.truncate(resolution)
-        return result
+            result = result.dt.truncate(resolution)
+        return result.dt.cast_time_unit(time_unit)
 
     def sample_duration(
         self,
@@ -382,6 +391,7 @@ class Generator:
             n: The number of durations to sample.
             min: The minimum duration to sample (inclusive).
             max: The maximum duration to sample (exclusive).
+                For `ns`, samples lie within 106000 days in each direction.
             resolution: The resolution that durations in the column must have. This uses
                 the formatting language used by :mod:`polars` datetime `round` method.
             time_unit: The time unit of the duration column. Defaults to `us` (microseconds).
@@ -396,23 +406,47 @@ class Generator:
             if not timedelta_matches_resolution(max, resolution):
                 raise ValueError("`max` does not match resolution.")
 
-        result = (
-            self.sample_int(
-                n,
-                min=min // dt.timedelta(microseconds=1),
-                max=max // dt.timedelta(microseconds=1),
-                null_probability=null_probability,
-            )
-        ).cast(pl.Duration(time_unit=time_unit))
+        min_duration = min // dt.timedelta(microseconds=1)
+        max_duration = max // dt.timedelta(microseconds=1)
+        if time_unit == "ns":
+            # `max` is exclusive, so the last safe value itself stays available.
+            min_duration = np.maximum(min_duration, -_MAX_NANOSECOND_DURATION)
+            max_duration = np.minimum(max_duration, _MAX_NANOSECOND_DURATION + 1)
+        result = self._sample_microseconds(
+            n,
+            min=min_duration,
+            max=max_duration,
+            time_unit=time_unit,
+            null_probability=null_probability,
+        ).cast(pl.Duration(time_unit="us"))
 
         if resolution is not None:
             ref_dt = pl.lit(EPOCH_DATETIME)
-            return (
+            result = (
                 result.to_frame("t")
                 .select((ref_dt + pl.col("t")).dt.truncate(resolution) - ref_dt)
                 .to_series()
             )
-        return result
+        return result.dt.cast_time_unit(time_unit)
+
+    def _sample_microseconds(
+        self,
+        n: int,
+        *,
+        min: int,
+        max: int,
+        time_unit: TimeUnit,
+        null_probability: float,
+    ) -> pl.Series:
+        # Sample on the grid of the time unit so that casting to it does not round.
+        step = 1000 if time_unit == "ms" else 1
+        samples = self.sample_int(
+            n,
+            min=-(-min // step),
+            max=-(-max // step),
+            null_probability=null_probability,
+        )
+        return samples * step
 
     # ------------------------------------- NULL ------------------------------------- #
 
@@ -451,3 +485,14 @@ def _default_max_datetime_microseconds(time_zone: str | dt.tzinfo | None) -> int
     last = last.dt.replace_time_zone(pl.Datetime(time_zone=time_zone).time_zone)
     epoch_microseconds = last.dt.epoch("us").item()
     return epoch_microseconds + _datetime_to_microseconds(EPOCH_DATETIME) + 1
+
+
+# 64-bit nanoseconds since epoch only reach from 1677-09-21 to 2262-04-11. The lower
+# bound leaves room to truncate to a year in every time zone. The upper bound is the
+# last UTC time in microseconds.
+_NANOSECOND_BOUNDS = (
+    _datetime_to_microseconds(dt.datetime(1678, 1, 2)),
+    _datetime_to_microseconds(dt.datetime(2262, 4, 11, 23, 47, 16, 854_775)),
+)
+# Durations in 64-bit nanoseconds reach 106751 days. The rest is room to truncate.
+_MAX_NANOSECOND_DURATION = dt.timedelta(days=106_000) // dt.timedelta(microseconds=1)
