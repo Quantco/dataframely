@@ -442,6 +442,7 @@ class Collection(BaseCollection, ABC):
                 result_cls = cls._init(members)
                 primary_key = cls.common_primary_key()
                 filter_names = list(filters.keys())
+                filtered_members = cls.non_ignored_members()
                 keep = [
                     filter.logic(result_cls).select(
                         *primary_key, pl.lit(True).alias(name)
@@ -464,6 +465,8 @@ class Collection(BaseCollection, ABC):
                         )
                         .drop(filter_names)
                     )
+                    if name in filtered_members
+                    else lf
                     for name, lf in members.items()
                 }
 
@@ -499,7 +502,7 @@ class Collection(BaseCollection, ABC):
             if member in data:
                 if not schema.is_valid(data[member], cast=cast, **kwargs):
                     return False
-                members[member] = data[member].lazy()
+                members[member] = schema.cast(data[member].lazy())
 
         # Make sure that inner-joining all filters does not remove any rows
         if filters := cls._filters().values():
@@ -509,8 +512,8 @@ class Collection(BaseCollection, ABC):
             joined = _join_all(*keep, on=primary_key, how="inner")
             removed_rows = pl.collect_all(
                 (
-                    data[member].lazy().join(joined, on=primary_key, how="anti")
-                    for member in cls.members()
+                    members[member].join(joined, on=primary_key, how="anti")
+                    for member in cls.non_ignored_members()
                     if member in data
                 ),
                 **kwargs,
