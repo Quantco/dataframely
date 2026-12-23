@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 import pytest
+from polars._typing import TimeUnit
 
 import dataframely as dy
 from dataframely.columns.float import _BaseFloat
@@ -241,6 +242,74 @@ def test_sample_struct(generator: Generator) -> None:
     samples = sample_and_validate(column, generator, n=10_000)
     assert samples.is_null().any()
     assert len(samples) == 10_000
+
+
+@pytest.mark.parametrize("time_unit", ["ms", "us", "ns"])
+@pytest.mark.parametrize("resolution", [None, "1h"])
+def test_sample_datetime_time_unit(
+    generator: Generator, time_unit: TimeUnit, resolution: str | None
+) -> None:
+    column = dy.Datetime(
+        min=dt.datetime(2020, 1, 1),
+        max_exclusive=dt.datetime(2022, 1, 1),
+        resolution=resolution,
+        time_unit=time_unit,
+    )
+    samples = sample_and_validate(column, generator, n=10_000)
+    assert samples.dtype == column.dtype
+    assert set(samples.dt.year()) == {2020, 2021}
+
+
+@pytest.mark.parametrize(
+    ("time_unit", "min_year", "max_year"),
+    [("ms", 1, 9999), ("us", 1, 9999), ("ns", 1678, 2262)],
+)
+@pytest.mark.parametrize("time_zone", [None, "America/New_York", "Asia/Tokyo"])
+@pytest.mark.parametrize("resolution", [None, "1y"])
+def test_sample_datetime_time_unit_default_bounds(
+    generator: Generator,
+    time_unit: TimeUnit,
+    min_year: int,
+    max_year: int,
+    time_zone: str | None,
+    resolution: str | None,
+) -> None:
+    column = dy.Datetime(
+        time_unit=time_unit, time_zone=time_zone, resolution=resolution
+    )
+    samples = sample_and_validate(column, generator, n=10_000)
+    assert samples.dtype == column.dtype
+    years = samples.dt.year().to_list()
+    assert min_year <= min(years) <= min_year + 10
+    assert max_year - 10 <= max(years) <= max_year
+
+
+@pytest.mark.parametrize("time_unit", ["ms", "us", "ns"])
+@pytest.mark.parametrize("resolution", [None, "1h"])
+def test_sample_duration_time_unit(
+    generator: Generator, time_unit: TimeUnit, resolution: str | None
+) -> None:
+    column = dy.Duration(
+        min=dt.timedelta(days=1),
+        max=dt.timedelta(days=5),
+        resolution=resolution,
+        time_unit=time_unit,
+    )
+    samples = sample_and_validate(column, generator, n=10_000)
+    assert samples.dtype == column.dtype
+    assert set(samples.dt.total_days()) >= {1, 2, 3, 4}
+
+
+@pytest.mark.parametrize("time_unit", ["ms", "us", "ns"])
+def test_sample_duration_time_unit_exclusive_bounds(
+    generator: Generator, time_unit: TimeUnit
+) -> None:
+    column = dy.Duration(
+        min_exclusive=dt.timedelta(milliseconds=-10),
+        max_exclusive=dt.timedelta(milliseconds=-5),
+        time_unit=time_unit,
+    )
+    sample_and_validate(column, generator, n=10_000)
 
 
 # --------------------------------------- UTILS -------------------------------------- #
