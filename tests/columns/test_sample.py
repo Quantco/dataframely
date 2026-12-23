@@ -143,6 +143,29 @@ def test_sample_date_9999(generator: Generator) -> None:
     assert samples.max() == dt.date(9999, 12, 1)
 
 
+@pytest.mark.parametrize(
+    "min_kwargs",
+    [{"min": dt.date(2020, 1, 2)}, {"min_exclusive": dt.date(2020, 1, 1)}],
+)
+@pytest.mark.parametrize(
+    "max_kwargs",
+    [{"max": dt.date(2020, 1, 4)}, {"max_exclusive": dt.date(2020, 1, 5)}],
+)
+def test_sample_date_min_max(
+    min_kwargs: dict[str, Any], max_kwargs: dict[str, Any], generator: Generator
+) -> None:
+    column = dy.Date(**min_kwargs, **max_kwargs)
+    samples = sample_and_validate(column, generator, n=10_000)
+    assert samples.min() == dt.date(2020, 1, 2)
+    assert samples.max() == dt.date(2020, 1, 4)
+
+
+def test_sample_date_single_day(generator: Generator) -> None:
+    column = dy.Date(min=dt.date(2020, 1, 1), max=dt.date(2020, 1, 1))
+    samples = sample_and_validate(column, generator, n=100)
+    assert samples.unique().to_list() == [dt.date(2020, 1, 1)]
+
+
 def test_sample_datetime(generator: Generator) -> None:
     column = dy.Datetime(
         min=dt.datetime(2020, 1, 1),
