@@ -391,6 +391,7 @@ class Generator:
             n: The number of durations to sample.
             min: The minimum duration to sample (inclusive).
             max: The maximum duration to sample (exclusive).
+                For `ns`, `min` and `max` are clamped to 106000 days in each direction.
             resolution: The resolution that durations in the column must have. This uses
                 the formatting language used by :mod:`polars` datetime `round` method.
             time_unit: The time unit of the duration column. Defaults to `us` (microseconds).
@@ -405,10 +406,18 @@ class Generator:
             if not timedelta_matches_resolution(max, resolution):
                 raise ValueError("`max` does not match resolution.")
 
+        min_duration = min // dt.timedelta(microseconds=1)
+        max_duration = max // dt.timedelta(microseconds=1)
+        if time_unit == "ns":
+            min_duration, max_duration = np.clip(
+                [min_duration, max_duration],
+                -_MAX_NANOSECOND_DURATION,
+                _MAX_NANOSECOND_DURATION,
+            )
         result = self._sample_microseconds(
             n,
-            min=min // dt.timedelta(microseconds=1),
-            max=max // dt.timedelta(microseconds=1),
+            min=min_duration,
+            max=max_duration,
             time_unit=time_unit,
             null_probability=null_probability,
         ).cast(pl.Duration(time_unit="us"))
@@ -486,3 +495,5 @@ _NANOSECOND_BOUNDS = (
     _datetime_to_microseconds(dt.datetime(1678, 1, 2)),
     _datetime_to_microseconds(dt.datetime(2262, 4, 11)),
 )
+# Durations in 64-bit nanoseconds reach 106751 days. The rest is room to truncate.
+_MAX_NANOSECOND_DURATION = dt.timedelta(days=106_000) // dt.timedelta(microseconds=1)

@@ -312,6 +312,19 @@ def test_sample_duration_time_unit_exclusive_bounds(
     sample_and_validate(column, generator, n=10_000)
 
 
+@pytest.mark.parametrize("resolution", [None, "1d"])
+def test_sample_duration_nanoseconds_range(
+    generator: Generator, resolution: str | None
+) -> None:
+    # 300 years do not fit into 64-bit nanoseconds
+    bound = dt.timedelta(days=300 * 365)
+    column = dy.Duration(min=-bound, max=bound, resolution=resolution, time_unit="ns")
+    samples = sample_and_validate(column, generator, n=10_000)
+    days = samples.dt.total_days().to_list()
+    assert min(days) < -100_000
+    assert max(days) > 100_000
+
+
 # --------------------------------------- UTILS -------------------------------------- #
 
 
