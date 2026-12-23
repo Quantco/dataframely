@@ -374,3 +374,31 @@ def test_unknown_rule_outcomes(
             "first_b_greater_second_b": "valid",
         },
     ]
+
+
+class NumberSchema(dy.Schema):
+    a = dy.Int64(primary_key=True)
+
+
+class NumberCollection(dy.Collection):
+    first: dy.LazyFrame[NumberSchema]
+    second: dy.LazyFrame[NumberSchema]
+
+    @dy.filter()
+    def complete_rows(self) -> pl.LazyFrame:
+        return pl.concat([self.first, self.second]).drop_nulls().unique()
+
+
+@pytest.mark.parametrize(
+    ("data", "cast"),
+    [
+        ({"a": ["1", "2"]}, True),
+        ({"a": [1.0, 2.5]}, True),
+        ({"a": [1, 2], "extra": [None, "x"]}, False),
+        ({"a": [1, 2], "extra": [None, "x"]}, True),
+    ],
+)
+def test_is_valid_agrees_with_validate(data: dict[str, list], cast: bool) -> None:
+    frames = {"first": pl.DataFrame(data), "second": pl.DataFrame({"a": [1, 2]})}
+    NumberCollection.validate(frames, cast=cast)
+    assert NumberCollection.is_valid(frames, cast=cast)
