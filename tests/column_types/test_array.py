@@ -100,10 +100,40 @@ def test_invalid_shape() -> None:
             pl.Array(pl.Array(pl.String(), 1), 1),
             True,
         ),
+        (dy.Array(dy.Integer(), 2), pl.Array(pl.Int32(), 2), True),
+        (dy.Array(dy.Integer(), 2), pl.Array(pl.UInt8(), 2), True),
+        (dy.Array(dy.Float(), 2), pl.Array(pl.Float32(), 2), True),
+        (dy.Array(dy.Float(), 2), pl.Array(pl.Float32(), 3), False),
+        (dy.Array(dy.Float(), 2), pl.Array(pl.Int64(), 2), False),
+        (dy.Array(dy.Decimal(scale=2), 2), pl.Array(pl.Decimal(10, 2), 2), True),
+        (dy.Array(dy.Any(), 2), pl.Array(pl.Int8(), 2), True),
+        (dy.Array(dy.List(dy.Integer()), 2), pl.Array(pl.List(pl.Int32()), 2), True),
+        (dy.Array(dy.Integer(), (2, 3)), pl.Array(pl.Int32(), (2, 3)), True),
+        (dy.Array(dy.Integer(), (2, 3)), pl.Array(pl.Int32(), (3, 2)), False),
+        (dy.Array(dy.Integer(), (2, 3)), pl.Array(pl.Int32(), 2), False),
+        (dy.Array(dy.Integer(), 2), pl.Array(pl.Int32(), (2, 3)), False),
+        (dy.Array(dy.Array(dy.Integer(), 3), 2), pl.Array(pl.Int32(), (2, 3)), True),
+        (
+            dy.Array(dy.Struct({"a": dy.Integer()}), 2),
+            pl.Array(pl.Struct({"a": pl.Int32()}), 2),
+            True,
+        ),
     ],
 )
 def test_validate_dtype(column: Column, dtype: pl.DataType, is_valid: bool) -> None:
     assert column.validate_dtype(dtype) == is_valid
+
+
+@pytest.mark.parametrize("cast", [False, True])
+@pytest.mark.parametrize(
+    ("inner", "dtype"), [(dy.Integer(), pl.Int32()), (dy.Float(), pl.Float32())]
+)
+def test_validate_keeps_inner_dtype(
+    inner: Column, dtype: pl.DataType, cast: bool
+) -> None:
+    schema = create_schema("test", {"a": dy.Array(inner, 2)})
+    df = pl.DataFrame({"a": [[1, 2]]}, schema={"a": pl.Array(dtype, 2)})
+    assert schema.validate(df, cast=cast).schema == df.schema
 
 
 def test_nested_arrays() -> None:

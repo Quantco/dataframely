@@ -10,6 +10,7 @@ from typing import Any
 import polars as pl
 
 from dataframely._compat import sa, sa_TypeEngine
+from dataframely._polars import PolarsDataType
 from dataframely.random import Generator
 
 from ._base import Check, Column
@@ -80,6 +81,14 @@ class Array(InnerColumnMixin, Column):
     @property
     def dtype(self) -> pl.DataType:
         return pl.Array(self.inner.dtype, self.shape)
+
+    def validate_dtype(self, dtype: PolarsDataType) -> bool:
+        # A multi-dimensional array is a nested array with one level per dimension.
+        for size in self.shape:
+            if not isinstance(dtype, pl.Array) or dtype.size != size:
+                return False
+            dtype = dtype.inner
+        return self.inner.validate_dtype(dtype)
 
     def validation_rules(self, expr: pl.Expr) -> dict[str, pl.Expr]:
         def all_elements(inner_expr: pl.Expr) -> pl.Expr:
