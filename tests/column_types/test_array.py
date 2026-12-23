@@ -124,6 +124,18 @@ def test_validate_dtype(column: Column, dtype: pl.DataType, is_valid: bool) -> N
     assert column.validate_dtype(dtype) == is_valid
 
 
+@pytest.mark.parametrize("cast", [False, True])
+@pytest.mark.parametrize(
+    ("inner", "dtype"), [(dy.Integer(), pl.Int32()), (dy.Float(), pl.Float32())]
+)
+def test_validate_keeps_inner_dtype(
+    inner: Column, dtype: pl.DataType, cast: bool
+) -> None:
+    schema = create_schema("test", {"a": dy.Array(inner, 2)})
+    df = pl.DataFrame({"a": [[1, 2]]}, schema={"a": pl.Array(dtype, 2)})
+    assert schema.validate(df, cast=cast).schema == df.schema
+
+
 def test_nested_arrays() -> None:
     schema = create_schema(
         "test", {"a": dy.Array(dy.Array(dy.Int64(nullable=True), 1), 1)}
