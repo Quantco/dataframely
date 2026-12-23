@@ -325,6 +325,26 @@ def test_sample_duration_nanoseconds_range(
     assert max(days) > 100_000
 
 
+@pytest.mark.parametrize(
+    "column",
+    [
+        dy.Datetime(
+            min=dt.datetime(2262, 4, 11), max=dt.datetime(2262, 4, 11), time_unit="ns"
+        ),
+        dy.Duration(
+            min=dt.timedelta(days=106_000),
+            max=dt.timedelta(days=106_000),
+            time_unit="ns",
+        ),
+    ],
+)
+def test_sample_nanoseconds_single_value_at_limit(
+    generator: Generator, column: dy.Column
+) -> None:
+    samples = sample_and_validate(column, generator, n=10)
+    assert samples.n_unique() == 1
+
+
 # --------------------------------------- UTILS -------------------------------------- #
 
 

@@ -330,7 +330,7 @@ class Generator:
             n: The number of datetimes to sample.
             min: The minimum datetime to sample (inclusive).
             max: The maximum datetime to sample (exclusive). '10000-01-01' when `None`.
-                For `ns`, `min` and `max` are clamped to 1678-01-02 and 2262-04-11.
+                For `ns`, samples lie between 1678-01-02 and 2262-04-11.
             resolution: The resolution that datetimes in the column must have. This uses
                 the formatting language used by :mod:`polars` datetime `round`
                 method.
@@ -356,9 +356,9 @@ class Generator:
             else _default_max_datetime_microseconds(time_zone)
         )
         if time_unit == "ns":
-            min_datetime, max_datetime = np.clip(
-                [min_datetime, max_datetime], *_NANOSECOND_BOUNDS
-            )
+            # `max` is exclusive, so the last safe value itself stays available.
+            min_datetime = np.maximum(min_datetime, _NANOSECOND_BOUNDS[0])
+            max_datetime = np.minimum(max_datetime, _NANOSECOND_BOUNDS[1] + 1)
         result = (
             self._sample_microseconds(
                 n,
@@ -391,7 +391,7 @@ class Generator:
             n: The number of durations to sample.
             min: The minimum duration to sample (inclusive).
             max: The maximum duration to sample (exclusive).
-                For `ns`, `min` and `max` are clamped to 106000 days in each direction.
+                For `ns`, samples lie within 106000 days in each direction.
             resolution: The resolution that durations in the column must have. This uses
                 the formatting language used by :mod:`polars` datetime `round` method.
             time_unit: The time unit of the duration column. Defaults to `us` (microseconds).
@@ -409,11 +409,9 @@ class Generator:
         min_duration = min // dt.timedelta(microseconds=1)
         max_duration = max // dt.timedelta(microseconds=1)
         if time_unit == "ns":
-            min_duration, max_duration = np.clip(
-                [min_duration, max_duration],
-                -_MAX_NANOSECOND_DURATION,
-                _MAX_NANOSECOND_DURATION,
-            )
+            # `max` is exclusive, so the last safe value itself stays available.
+            min_duration = np.maximum(min_duration, -_MAX_NANOSECOND_DURATION)
+            max_duration = np.minimum(max_duration, _MAX_NANOSECOND_DURATION + 1)
         result = self._sample_microseconds(
             n,
             min=min_duration,
