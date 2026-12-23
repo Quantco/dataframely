@@ -488,10 +488,11 @@ def _default_max_datetime_microseconds(time_zone: str | dt.tzinfo | None) -> int
 
 
 # 64-bit nanoseconds since epoch only reach from 1677-09-21 to 2262-04-11. The lower
-# bound leaves room to truncate to a year in every time zone.
+# bound leaves room to truncate to a year in every time zone. The upper bound is the
+# last UTC time in microseconds.
 _NANOSECOND_BOUNDS = (
     _datetime_to_microseconds(dt.datetime(1678, 1, 2)),
-    _datetime_to_microseconds(dt.datetime(2262, 4, 11)),
+    _datetime_to_microseconds(dt.datetime(2262, 4, 11, 23, 47, 16, 854_775)),
 )
 # Durations in 64-bit nanoseconds reach 106751 days. The rest is room to truncate.
 _MAX_NANOSECOND_DURATION = dt.timedelta(days=106_000) // dt.timedelta(microseconds=1)

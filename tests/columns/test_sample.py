@@ -329,7 +329,15 @@ def test_sample_duration_nanoseconds_range(
     "column",
     [
         dy.Datetime(
-            min=dt.datetime(2262, 4, 11), max=dt.datetime(2262, 4, 11), time_unit="ns"
+            min=dt.datetime(2262, 4, 11, 23, 47, 16, 854_775),
+            max=dt.datetime(2262, 4, 11, 23, 47, 16, 854_775),
+            time_unit="ns",
+        ),
+        dy.Datetime(
+            min=dt.datetime(2262, 4, 11, tzinfo=ZoneInfo("America/Bogota")),
+            max=dt.datetime(2262, 4, 11, tzinfo=ZoneInfo("America/Bogota")),
+            time_zone="America/Bogota",
+            time_unit="ns",
         ),
         dy.Duration(
             min=dt.timedelta(days=106_000),
