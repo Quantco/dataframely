@@ -170,25 +170,38 @@ class Decimal(OrdinalMixin[decimal.Decimal], Column):
         def units(value: decimal.Decimal) -> int:
             return int(value.scaleb(self.scale, context=ctx))
 
-        samples = generator.sample_float(
-            n,
-            min=float(
-                first_non_null(
-                    map_optional(units, self.min),
-                    map_optional(lambda x: units(x) + 1, self.min_exclusive),
-                    default=-(10**precision - 1),
-                )
-            ),
-            max=float(
-                first_non_null(
-                    map_optional(units, self.max_exclusive),
-                    map_optional(lambda x: units(x) + 1, self.max),
-                    default=10**precision,
-                )
-            ),
-            null_probability=self._null_probability,
+        low = first_non_null(
+            map_optional(units, self.min),
+            map_optional(lambda x: units(x) + 1, self.min_exclusive),
+            default=-(10**precision - 1),
         )
-        return (samples.floor() / 10**self.scale).cast(self.dtype)
+        high = first_non_null(
+            map_optional(units, self.max_exclusive),
+            map_optional(lambda x: units(x) + 1, self.max),
+            default=10**precision,
+        )
+        if high - low <= 2**63:
+            # Sample offsets as integers since floats are not exact above 2**53.
+            offsets = generator.sample_int(
+                n, min=0, max=high - low, null_probability=self._null_probability
+            )
+            samples = offsets.cast(pl.Int128) + pl.Series([low], dtype=pl.Int128)
+        else:
+            # The range is too large for 64-bit integers. Floats are precise enough here
+            # but values close to the bounds might be rounded to a value outside of them.
+            samples = (
+                generator.sample_float(
+                    n,
+                    min=float(low),
+                    max=float(high),
+                    null_probability=self._null_probability,
+                )
+                .cast(pl.Decimal(38, 0))
+                .cast(pl.Int128)
+                .clip(low, high - 1)
+            )
+        unit = pl.Series([decimal.Decimal((0, (1,), -self.scale))])
+        return (samples.cast(pl.Decimal(38, 0)) * unit).cast(self.dtype)
 
 
 # --------------------------------------- UTILS -------------------------------------- #

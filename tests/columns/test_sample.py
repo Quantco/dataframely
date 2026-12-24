@@ -159,6 +159,32 @@ def test_sample_decimal_bounds_low_context_precision(generator: Generator) -> No
     ]
 
 
+@pytest.mark.parametrize(
+    ("bounds", "expected"),
+    [
+        # Bounds are above 2**53 when expressed in units of the column's scale.
+        (
+            {"min_exclusive": "90071992547409.92", "max": "90071992547409.94"},
+            ["90071992547409.93", "90071992547409.94"],
+        ),
+        # Bounds are above 2**63 when expressed in units of the column's scale.
+        (
+            {
+                "min": "-922337203685477580.99",
+                "max_exclusive": "-922337203685477580.97",
+            },
+            ["-922337203685477580.99", "-922337203685477580.98"],
+        ),
+    ],
+)
+def test_sample_decimal_large_bounds(
+    bounds: dict[str, str], expected: list[str], generator: Generator
+) -> None:
+    kwargs: dict[str, Any] = {k: decimal.Decimal(v) for k, v in bounds.items()}
+    samples = sample_and_validate(dy.Decimal(20, 2, **kwargs), generator, n=1_000)
+    assert samples.unique().sort().to_list() == [decimal.Decimal(v) for v in expected]
+
+
 def test_sample_date(generator: Generator) -> None:
     column = dy.Date(
         min=dt.date(2020, 1, 1), max=dt.date(2021, 12, 1), resolution="1mo"
