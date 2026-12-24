@@ -125,6 +125,25 @@ def test_sample_decimal(generator: Generator) -> None:
     assert samples.max() == decimal.Decimal("6.49")
 
 
+@pytest.mark.parametrize(
+    ("bounds", "expected"),
+    [
+        ({"min": "123.44", "max": "123.46"}, ["123.44", "123.45", "123.46"]),
+        ({"min_exclusive": "123.44", "max": "123.46"}, ["123.45", "123.46"]),
+        ({"min": "123.44", "max_exclusive": "123.46"}, ["123.44", "123.45"]),
+        ({"min_exclusive": "0.01", "max": "0.03"}, ["0.02", "0.03"]),
+        ({"min": "-123.46", "max": "-123.45"}, ["-123.46", "-123.45"]),
+        ({"min_exclusive": "-123.46", "max_exclusive": "-123.44"}, ["-123.45"]),
+    ],
+)
+def test_sample_decimal_bounds(
+    bounds: dict[str, str], expected: list[str], generator: Generator
+) -> None:
+    kwargs: dict[str, Any] = {k: decimal.Decimal(v) for k, v in bounds.items()}
+    samples = sample_and_validate(dy.Decimal(5, 2, **kwargs), generator, n=1_000)
+    assert samples.unique().sort().to_list() == [decimal.Decimal(v) for v in expected]
+
+
 def test_sample_date(generator: Generator) -> None:
     column = dy.Date(
         min=dt.date(2020, 1, 1), max=dt.date(2021, 12, 1), resolution="1mo"

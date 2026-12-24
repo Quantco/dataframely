@@ -162,24 +162,30 @@ class Decimal(OrdinalMixin[decimal.Decimal], Column):
                 null_probability=self._null_probability,
             ).cast(self.dtype)
 
-        ctx = decimal.Context(prec=self.scale + 1)
+        # Otherwise, we sample multiples of the smallest value that can be represented.
+        # All bounds are multiples of it as their scale does not exceed the column's.
+        def units(value: decimal.Decimal) -> int:
+            return int(value.scaleb(self.scale))
+
         samples = generator.sample_float(
             n,
-            min=first_non_null(
-                map_optional(float, self.min),
-                map_optional(lambda x: float(x.next_plus(ctx)), self.min_exclusive),
-                default=-(
-                    (10 ** (precision - self.scale) - 1) + (1 - 10 ** (-self.scale))
-                ),
+            min=float(
+                first_non_null(
+                    map_optional(units, self.min),
+                    map_optional(lambda x: units(x) + 1, self.min_exclusive),
+                    default=-(10**precision - 1),
+                )
             ),
-            max=first_non_null(
-                map_optional(float, self.max_exclusive),
-                map_optional(lambda x: float(x.next_plus(ctx)), self.max),
-                default=10 ** (precision - self.scale),
+            max=float(
+                first_non_null(
+                    map_optional(units, self.max_exclusive),
+                    map_optional(lambda x: units(x) + 1, self.max),
+                    default=10**precision,
+                )
             ),
             null_probability=self._null_probability,
         )
-        return ((samples * 10**self.scale).floor() / 10**self.scale).cast(self.dtype)
+        return (samples.floor() / 10**self.scale).cast(self.dtype)
 
 
 # --------------------------------------- UTILS -------------------------------------- #
