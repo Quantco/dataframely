@@ -158,3 +158,65 @@ def test_collection_propagate_row_failure_with_propagation(
         assert failures[member_name].counts()["b|failure_propagation"] == 1
     assert len(failures["a"].counts()) == 2
     assert len(failures["b"].counts()) == 3
+
+
+class OptionalPropagatingCollection(dy.Collection):
+    a: dy.LazyFrame[MyTestSchema]
+    b: Annotated[
+        dy.LazyFrame[MyTestSchema2] | None,
+        dy.CollectionMember(propagate_row_failures=True),
+    ]
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_collection_propagate_row_failures_optional_member_missing(
+    valid_a: pl.LazyFrame, lazy: bool
+) -> None:
+    # Act
+    success, failures = OptionalPropagatingCollection.filter(
+        {"a": valid_a}, cast=True, lazy=lazy
+    ).collect_all()
+
+    # Assert
+    assert success.b is None
+    assert success.a.select("shared").collect().to_series().to_list() == [1, 2, 3]
+    assert failures.keys() == {"a"}
+    assert len(failures["a"]) == 0
+
+
+def test_collection_propagate_row_failures_optional_member_missing_validate(
+    valid_a: pl.LazyFrame,
+) -> None:
+    validated = OptionalPropagatingCollection.validate({"a": valid_a}, cast=True)
+    assert validated.b is None
+
+
+@pytest.mark.parametrize("lazy", [False, True])
+def test_collection_propagate_row_failures_cast_primary_key(
+    valid_a: pl.LazyFrame, invalid_b: pl.LazyFrame, lazy: bool
+) -> None:
+    # Arrange: the last primary key of `b` cannot be cast
+    b = pl.concat(
+        [
+            invalid_b.with_columns(pl.col("shared").cast(pl.String)),
+            pl.LazyFrame([{"shared": "invalid", "id": 1, "x": 1, "y": 1}]),
+        ]
+    )
+
+    # Act
+    success, failures = OptionalPropagatingCollection.filter(
+        {"a": valid_a, "b": b}, cast=True, lazy=lazy
+    ).collect_all()
+
+    # Assert
+    assert success.a.select("shared").collect().to_series().to_list() == [1, 3]
+    assert success.b is not None
+    assert success.b.select("shared").collect().to_series().to_list() == [1, 3]
+    assert failures["a"].counts() == {"b|failure_propagation": 1}
+    assert failures["b"].counts() == {
+        "b|failure_propagation": 1,
+        "y|nullability": 1,
+        "shared|dtype": 1,
+    }
+    # The failure info still contains the original primary keys
+    assert set(failures["b"].invalid()["shared"]) == {"2", "invalid"}

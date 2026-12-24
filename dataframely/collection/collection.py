@@ -13,6 +13,7 @@ from typing import Any, Concatenate, Literal, ParamSpec, Self, TypeVar, cast
 
 import polars as pl
 
+from dataframely._match_to_schema import cast_columns_if_required
 from dataframely._plugin import all_rules_required
 from dataframely._polars import FrameType, collect_all_if, read_parquet_metadata
 from dataframely.exc import ValidationError
@@ -619,7 +620,8 @@ class Collection(BaseCollection, ABC):
         # Once we've done that, we can apply the filters on this collection. To this end,
         # we iterate over all filters and store the filter results.
         filters = cls._filters()
-        failure_propagating_members = cls._failure_propagating_members()
+        # NOTE: Optional members that are not provided do not have any failures.
+        failure_propagating_members = cls._failure_propagating_members() & set(failures)
         if len(filters) > 0 or len(failure_propagating_members) > 0:
             result_cls = cls._init(results)
             primary_key = cls.common_primary_key()
@@ -628,10 +630,16 @@ class Collection(BaseCollection, ABC):
                 name: filter.logic(result_cls).select(primary_key)
                 for name, filter in filters.items()
             }
+            # NOTE: With `cast=True`, failures hold the original data, so the primary key
+            #  must be cast before it can be joined with the other members.
             drop: dict[str, pl.LazyFrame] = {
                 f"{failure_propagating_member}|failure_propagation": (
                     failures[failure_propagating_member]
                     ._lf.select(primary_key)
+                    .pipe(
+                        cast_columns_if_required,
+                        cls.members()[failure_propagating_member].schema,
+                    )
                     .unique()
                 )
                 for failure_propagating_member in failure_propagating_members
