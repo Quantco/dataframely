@@ -51,6 +51,25 @@ def match_to_schema(
             return lf.pipe_with_schema(cast_strict)
 
 
+def cast_columns_if_required(
+    lf: pl.LazyFrame, target: type[BaseSchema]
+) -> pl.LazyFrame:
+    """Leniently cast the columns of a lazy frame to the data types of a schema.
+
+    In contrast to :func:`match_to_schema`, the lazy frame may contain only a subset of
+    the schema's columns.
+    """
+
+    def cast_lenient(lf: pl.LazyFrame, schema: pl.Schema) -> pl.LazyFrame:
+        columns = target.columns()
+        return lf.with_columns(
+            pl.col(name).pipe(_cast_if_required, dtype, columns[name], strict=False)
+            for name, dtype in schema.items()
+        )
+
+    return lf.pipe_with_schema(cast_lenient)
+
+
 # ------------------------------------------------------------------------------------ #
 
 
