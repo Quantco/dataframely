@@ -196,12 +196,20 @@ class Decimal(OrdinalMixin[decimal.Decimal], Column):
                     max=float(high),
                     null_probability=self._null_probability,
                 )
-                .cast(pl.Decimal(38, 0))
                 .cast(pl.Int128)
                 .clip(low, high - 1)
             )
-        unit = pl.Series([decimal.Decimal((0, (1,), -self.scale))])
-        return (samples.cast(pl.Decimal(38, 0)) * unit).cast(self.dtype)
+        # Decimals are built in Python since decimal arithmetic in older versions of polars
+        # overflows for large values, even if the result can be represented.
+        return pl.Series(
+            [
+                map_optional(
+                    lambda x: decimal.Decimal(x).scaleb(-self.scale, context=ctx), value
+                )
+                for value in samples.to_list()
+            ],
+            dtype=pl.Decimal(38, self.scale),
+        ).cast(self.dtype)
 
 
 # --------------------------------------- UTILS -------------------------------------- #

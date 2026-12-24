@@ -185,6 +185,39 @@ def test_sample_decimal_large_bounds(
     assert samples.unique().sort().to_list() == [decimal.Decimal(v) for v in expected]
 
 
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        # A single value whose coefficient has 38 digits.
+        {"min": "1E35", "max": "1E35"},
+        # Ranges with more than 2**63 units, i.e. they are sampled as floats.
+        {},
+        {"min": "0.01", "max_exclusive": "1E20"},
+        # The bounds have 38 digits and are rounded when they are converted to floats.
+        {
+            "min": "999999999999999899999999999999999999.99",
+            "max": "999999999999999999999999999999999999.99",
+        },
+        {
+            "min_exclusive": "-999999999999999999999999999999999999.98",
+            "max": "-999999999999999899999999999999999999.99",
+        },
+    ],
+)
+def test_sample_decimal_max_precision(
+    bounds: dict[str, str], generator: Generator
+) -> None:
+    kwargs: dict[str, Any] = {k: decimal.Decimal(v) for k, v in bounds.items()}
+    samples = sample_and_validate(dy.Decimal(38, 2, **kwargs), generator, n=1_000)
+    assert samples.dtype == pl.Decimal(38, 2)
+    assert samples.null_count() == 0
+    lowest, highest = min(samples.to_list()), max(samples.to_list())
+    assert "min" not in kwargs or lowest >= kwargs["min"]
+    assert "min_exclusive" not in kwargs or lowest > kwargs["min_exclusive"]
+    assert "max" not in kwargs or highest <= kwargs["max"]
+    assert "max_exclusive" not in kwargs or highest < kwargs["max_exclusive"]
+
+
 def test_sample_date(generator: Generator) -> None:
     column = dy.Date(
         min=dt.date(2020, 1, 1), max=dt.date(2021, 12, 1), resolution="1mo"
