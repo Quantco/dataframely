@@ -162,24 +162,54 @@ class Decimal(OrdinalMixin[decimal.Decimal], Column):
                 null_probability=self._null_probability,
             ).cast(self.dtype)
 
-        ctx = decimal.Context(prec=self.scale + 1)
-        samples = generator.sample_float(
-            n,
-            min=first_non_null(
-                map_optional(float, self.min),
-                map_optional(lambda x: float(x.next_plus(ctx)), self.min_exclusive),
-                default=-(
-                    (10 ** (precision - self.scale) - 1) + (1 - 10 ** (-self.scale))
-                ),
-            ),
-            max=first_non_null(
-                map_optional(float, self.max_exclusive),
-                map_optional(lambda x: float(x.next_plus(ctx)), self.max),
-                default=10 ** (precision - self.scale),
-            ),
-            null_probability=self._null_probability,
+        # Otherwise, we sample multiples of the smallest value that can be represented.
+        # All bounds are multiples of it as their scale does not exceed the column's.
+        # The active context must not be used here as it might round the bounds.
+        ctx = decimal.Context(prec=precision)
+
+        def units(value: decimal.Decimal) -> int:
+            return int(value.scaleb(self.scale, context=ctx))
+
+        low = first_non_null(
+            map_optional(units, self.min),
+            map_optional(lambda x: units(x) + 1, self.min_exclusive),
+            default=-(10**precision - 1),
         )
-        return ((samples * 10**self.scale).floor() / 10**self.scale).cast(self.dtype)
+        high = first_non_null(
+            map_optional(units, self.max_exclusive),
+            map_optional(lambda x: units(x) + 1, self.max),
+            default=10**precision,
+        )
+        if high - low <= 2**63:
+            # Sample offsets as integers since floats are not exact above 2**53.
+            offsets = generator.sample_int(
+                n, min=0, max=high - low, null_probability=self._null_probability
+            )
+            samples = offsets.cast(pl.Int128) + pl.Series([low], dtype=pl.Int128)
+        else:
+            # The range is too large for 64-bit integers. Floats are precise enough here
+            # but values close to the bounds might be rounded to a value outside of them.
+            samples = (
+                generator.sample_float(
+                    n,
+                    min=float(low),
+                    max=float(high),
+                    null_probability=self._null_probability,
+                )
+                .cast(pl.Int128)
+                .clip(low, high - 1)
+            )
+        # Decimals are built in Python since decimal arithmetic in older versions of polars
+        # overflows for large values, even if the result can be represented.
+        return pl.Series(
+            [
+                map_optional(
+                    lambda x: decimal.Decimal(x).scaleb(-self.scale, context=ctx), value
+                )
+                for value in samples.to_list()
+            ],
+            dtype=pl.Decimal(38, self.scale),
+        ).cast(self.dtype)
 
 
 # --------------------------------------- UTILS -------------------------------------- #
