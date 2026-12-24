@@ -164,8 +164,11 @@ class Decimal(OrdinalMixin[decimal.Decimal], Column):
 
         # Otherwise, we sample multiples of the smallest value that can be represented.
         # All bounds are multiples of it as their scale does not exceed the column's.
+        # The active context must not be used here as it might round the bounds.
+        ctx = decimal.Context(prec=precision)
+
         def units(value: decimal.Decimal) -> int:
-            return int(value.scaleb(self.scale))
+            return int(value.scaleb(self.scale, context=ctx))
 
         samples = generator.sample_float(
             n,

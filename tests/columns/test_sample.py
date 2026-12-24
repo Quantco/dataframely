@@ -144,6 +144,21 @@ def test_sample_decimal_bounds(
     assert samples.unique().sort().to_list() == [decimal.Decimal(v) for v in expected]
 
 
+def test_sample_decimal_bounds_low_context_precision(generator: Generator) -> None:
+    column = dy.Decimal(
+        5,
+        2,
+        min=decimal.Decimal("123.44"),
+        max_exclusive=decimal.Decimal("123.46"),
+    )
+    with decimal.localcontext(prec=3):
+        samples = sample_and_validate(column, generator, n=1_000)
+    assert samples.unique().sort().to_list() == [
+        decimal.Decimal("123.44"),
+        decimal.Decimal("123.45"),
+    ]
+
+
 def test_sample_date(generator: Generator) -> None:
     column = dy.Date(
         min=dt.date(2020, 1, 1), max=dt.date(2021, 12, 1), resolution="1mo"
