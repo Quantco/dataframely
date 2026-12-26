@@ -51,6 +51,14 @@ class MyComplexSchemaWithLazyRules(dy.Schema):
 SOME_CONSTANT_DEFINED_LATER = 1
 
 
+def test_catch_validation_errors_from_package_root() -> None:
+    with pytest.raises(dy.SchemaError):
+        MySchema.validate(pl.DataFrame({"a": [1]}))
+
+    with pytest.raises(dy.ValidationError):
+        MySchema.validate(pl.DataFrame({"a": [1], "b": ["too long"], "c": ["ok"]}))
+
+
 def _validate_and_collect(
     schema: type[dy.Schema],
     df: pl.DataFrame | pl.LazyFrame,
