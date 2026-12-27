@@ -125,6 +125,22 @@ def test_cast_string_to_temporal(
     assert result["a"].to_list() == expected
 
 
+def test_cast_string_to_datetime_offset_aware() -> None:
+    # Arrange
+    schema = create_schema("test", {"a": dy.Datetime()})
+    lf = pl.LazyFrame({"a": ["2024-01-01T10:00:00+00:00", "2024-01-01T10:00:00+02:00"]})
+
+    # Act
+    result = match_to_schema(lf, schema, casting="strict").collect()
+
+    # Assert
+    assert result.schema["a"] == pl.Datetime("us")
+    assert result["a"].to_list() == [
+        dt.datetime(2024, 1, 1, 10, 0, 0),
+        dt.datetime(2024, 1, 1, 8, 0, 0),
+    ]
+
+
 def test_cast_string_to_date_invalid_value() -> None:
     # Arrange
     schema = create_schema("test", {"a": dy.Date()})
