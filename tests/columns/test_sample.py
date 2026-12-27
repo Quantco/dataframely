@@ -154,15 +154,25 @@ def test_sample_date_9999(generator: Generator) -> None:
 def test_sample_date_min_max(
     min_kwargs: dict[str, Any], max_kwargs: dict[str, Any], generator: Generator
 ) -> None:
+    # Arrange
     column = dy.Date(**min_kwargs, **max_kwargs)
+
+    # Act
     samples = sample_and_validate(column, generator, n=10_000)
+
+    # Assert
     assert samples.min() == dt.date(2020, 1, 2)
     assert samples.max() == dt.date(2020, 1, 4)
 
 
 def test_sample_date_single_day(generator: Generator) -> None:
+    # Arrange
     column = dy.Date(min=dt.date(2020, 1, 1), max=dt.date(2020, 1, 1))
+
+    # Act
     samples = sample_and_validate(column, generator, n=100)
+
+    # Assert
     assert samples.unique().to_list() == [dt.date(2020, 1, 1)]
 
 
