@@ -102,11 +102,14 @@ def _cast_expr(
         if target_dtype == pl.Date:
             return expr.str.to_date(strict=strict)
         if isinstance(target_dtype, pl.Datetime):
+            # Parse in UTC and cast afterwards: a naive target needs the cast to drop the
+            # time zone that offset-aware input brings, and a naive parse is not allowed
+            # on expressions whose data may carry an offset.
             return expr.str.to_datetime(
                 time_unit=target_dtype.time_unit,
-                time_zone=target_dtype.time_zone,
+                time_zone=target_dtype.time_zone or "UTC",
                 strict=strict,
-            )
+            ).cast(target_dtype, strict=strict)
         if target_dtype == pl.Time:
             return expr.str.to_time(strict=strict)
     return expr.cast(target_dtype, strict=strict)
