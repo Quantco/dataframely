@@ -85,4 +85,31 @@ def _cast_if_required(
 ) -> pl.Expr:
     if column.validate_dtype(current_dtype):
         return expr
-    return expr.cast(column.dtype, strict=strict)
+    return _cast_expr(expr, current_dtype, column.dtype, strict=strict)
+
+
+def _cast_expr(
+    expr: pl.Expr,
+    current_dtype: pl.DataType,
+    target_dtype: pl.DataType,
+    *,
+    strict: bool,
+) -> pl.Expr:
+    # Polars 2 removed the cast from strings to date, datetime and time, so these casts
+    # go through the corresponding parsing expressions instead. As before, values that
+    # cannot be parsed raise in strict mode and become null otherwise.
+    if current_dtype == pl.String:
+        if target_dtype == pl.Date:
+            return expr.str.to_date(strict=strict)
+        if isinstance(target_dtype, pl.Datetime):
+            # Parse in UTC and cast afterwards: a naive target needs the cast to drop the
+            # time zone that offset-aware input brings, and a naive parse is not allowed
+            # on expressions whose data may carry an offset.
+            return expr.str.to_datetime(
+                time_unit=target_dtype.time_unit,
+                time_zone=target_dtype.time_zone or "UTC",
+                strict=strict,
+            ).cast(target_dtype, strict=strict)
+        if target_dtype == pl.Time:
+            return expr.str.to_time(strict=strict)
+    return expr.cast(target_dtype, strict=strict)
