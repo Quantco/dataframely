@@ -624,7 +624,9 @@ def _check_bounds_match_resolution(
 
 
 def _next_date(t: dt.date, resolution: str | None) -> dt.date | None:
-    result = _next_datetime(dt.datetime.combine(t, dt.time()), resolution)
+    # NOTE: Without a resolution, the smallest step between two dates is one day (and
+    #  not the microsecond that `_next_datetime` defaults to).
+    result = _next_datetime(dt.datetime.combine(t, dt.time()), resolution or "1d")
     if result is None:
         return None
     return result.date()
