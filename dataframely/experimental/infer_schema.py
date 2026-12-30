@@ -152,6 +152,14 @@ def _get_dtype_args(dtype: pl.DataType, series: pl.Series) -> list[str]:
         if dtype.time_unit != "us":  # us is the default
             return [f"time_unit={_string_literal(dtype.time_unit)}"]
 
+    if isinstance(dtype, pl.Float32 | pl.Float64):
+        args = []
+        if series.is_infinite().any():
+            args.append("allow_inf=True")
+        if series.is_nan().any():
+            args.append("allow_nan=True")
+        return args
+
     if isinstance(dtype, pl.Decimal):
         args = []
         if dtype.precision is not None:
