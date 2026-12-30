@@ -228,7 +228,7 @@ def test_float_inf_and_nan() -> None:
             "inf": [1.0, float("inf"), None],
             "nan": [1.0, float("nan"), None],
             "both": [float("-inf"), float("nan"), 1.0],
-            "inner": [[1.0], [float("nan")], []],
+            "inner": [[1.0], [float("nan")], [2.0]],
         }
     )
     result = infer_schema(df, schema_name="FloatSchema")
