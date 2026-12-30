@@ -186,6 +186,26 @@ def test_python_keyword() -> None:
     assert result == expected
 
 
+def test_schema_attribute_names() -> None:
+    df = pl.DataFrame({"filter": [1], "filter_": [1], "dy": [1], "__x": [1]})
+    result = infer_schema(df, schema_name="AttributeSchema")
+    expected = textwrap.dedent("""\
+        class AttributeSchema(dy.Schema):
+            filter_ = dy.Int64(alias="filter")
+            filter_1 = dy.Int64(alias="filter_")
+            dy_ = dy.Int64(alias="dy")
+            x = dy.Int64(alias="__x")""")
+    assert result == expected
+
+
+def test_no_columns() -> None:
+    result = infer_schema(pl.DataFrame(), schema_name="EmptySchema")
+    expected = textwrap.dedent("""\
+        class EmptySchema(dy.Schema):
+            pass""")
+    assert result == expected
+
+
 def test_all_integer_types() -> None:
     df = pl.DataFrame(
         {
@@ -383,6 +403,11 @@ def test_column_sanitization_conflict_with_existing() -> None:
         ),
         # Invalid identifiers and keywords
         pl.DataFrame({"123invalid": ["test"], "class": ["test"]}),
+        # Names that schemas already use or ignore
+        pl.DataFrame({"filter": [1], "validate": [1], "columns": [1], "is_valid": [1]}),
+        pl.DataFrame({"dy": [1], "b": [1]}),
+        pl.DataFrame({"__a": [1], "__1": [1], "__class": [1], "__init__": [1]}),
+        pl.DataFrame(),
         # Decimal
         pl.DataFrame(
             {"amount": pl.Series(["10.50"]).cast(pl.Decimal(precision=10, scale=2))}
@@ -412,6 +437,7 @@ def test_inferred_schema_validates_dataframe(df: pl.DataFrame) -> None:
     namespace: dict = {"dy": dy}
     exec(code, namespace)  # noqa: S102
     schema = namespace["TestSchema"]
+    assert schema.column_names() == df.columns
     assert schema.is_valid(df)
 
 
