@@ -22,6 +22,7 @@ dependencies = [
   "polars>=2; python_version >= '3.15'",
 ]
 description = "A declarative, polars-native data frame validation library"
+license = "BSD-3-Clause"
 name = "dataframely"
 readme = "README.md"
 requires-python = ">=3.11"
