@@ -10,6 +10,7 @@ import re
 import polars as pl
 
 from dataframely._compat import _polars_version_tuple
+from dataframely.schema import Schema
 
 _POLARS_DTYPE_MAP: dict[type[pl.DataType], str] = {
     pl.Boolean: "Bool",
@@ -104,6 +105,9 @@ def _generate_schema_code(df: pl.DataFrame, schema_name: str) -> str:
         col_code = _dtype_to_column_code(series, alias=alias)
         lines.append(f"    {attr_name} = {col_code}")
 
+    if len(lines) == 1:
+        lines.append("    pass")
+
     return "\n".join(lines)
 
 
@@ -115,10 +119,18 @@ def _make_valid_identifier(name: str, col_index: int) -> str:
     # Handle empty name or name with only special characters ones with simple "_"
     if set(valid_identifier).issubset({"_"}):
         return f"column_{col_index}"
+    # Schemas ignore attributes with two leading underscores
+    if valid_identifier.startswith("__"):
+        valid_identifier = valid_identifier.lstrip("_")
     # Ensure it doesn't start with a digit
     if valid_identifier[0].isdigit():
         return "_" + valid_identifier
-    if keyword.iskeyword(valid_identifier):
+    # Ensure it neither is a keyword nor hides `dy` or an attribute of the schema
+    if (
+        keyword.iskeyword(valid_identifier)
+        or valid_identifier == "dy"
+        or hasattr(Schema, valid_identifier)
+    ):
         return valid_identifier + "_"
     return valid_identifier
 
