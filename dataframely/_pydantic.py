@@ -27,8 +27,12 @@ def _validate_df_schema(schema_type: type[_S], df: pl.DataFrame) -> DataFrame[_S
     return df  # type: ignore
 
 
-def _serialize_df(df: pl.DataFrame) -> dict:
-    return df.to_dict(as_series=False)
+def _collect(df: pl.DataFrame | pl.LazyFrame) -> pl.DataFrame:
+    return df.lazy().collect()
+
+
+def _serialize_df(df: pl.DataFrame | pl.LazyFrame) -> dict:
+    return _collect(df).to_dict(as_series=False)
 
 
 @overload
@@ -77,8 +81,14 @@ def get_pydantic_core_schema(
         ]
     )
 
+    to_eager_schema = []
     to_lazy_schema = []
-    if lazy:
+    if not lazy:
+        # If the Pydantic field type is DataFrame, a LazyFrame must be collected.
+        to_eager_schema.append(
+            pydantic_core_schema.no_info_plain_validator_function(_collect)
+        )
+    else:
         # If the Pydantic field type is LazyFrame, add a step to convert
         # the model back to a LazyFrame.
         to_lazy_schema.append(
@@ -90,6 +100,7 @@ def get_pydantic_core_schema(
     return pydantic_core_schema.chain_schema(
         [
             polars_schema,
+            *to_eager_schema,
             pydantic_core_schema.no_info_plain_validator_function(
                 partial(_validate_df_schema, schema_type)
             ),
