@@ -68,8 +68,11 @@ def invalid_lazy_df(invalid_df: pl.DataFrame) -> pl.LazyFrame:
     return invalid_df.lazy()
 
 
-def test_validation(df: pl.DataFrame) -> None:
-    model = PydanticModel(df=df, other_field=42)
+@pytest.mark.parametrize("lazy_input", [False, True])
+def test_validation(df: pl.DataFrame, lazy_input: bool) -> None:
+    model = PydanticModel.model_validate(
+        {"df": df.lazy() if lazy_input else df, "other_field": 42}
+    )
     assert isinstance(model.df, pl.DataFrame)
     assert_frame_equal(model.df, df)
 
@@ -106,13 +109,21 @@ def test_validation_failure_lazy(invalid_lazy_df: pl.LazyFrame) -> None:
         LazyPydanticModel(df=invalid_df, other_field=42)
 
 
-def test_dict_roundtrip(df: pl.DataFrame) -> None:
-    model = PydanticModel(df=df, other_field=42)
+@pytest.mark.parametrize(
+    ("model_type", "frame_type"),
+    [(PydanticModel, pl.DataFrame), (LazyPydanticModel, pl.LazyFrame)],
+)
+def test_dict_roundtrip(
+    df: pl.DataFrame,
+    model_type: type[PydanticModel | LazyPydanticModel],
+    frame_type: type[pl.DataFrame | pl.LazyFrame],
+) -> None:
+    model = model_type.model_validate({"df": df, "other_field": 42})
     model_dict = model.model_dump()
     assert isinstance(model_dict["df"], dict)
-    reconstructed_model = PydanticModel.model_validate(model_dict)
-    assert isinstance(reconstructed_model.df, pl.DataFrame)
-    assert_frame_equal(reconstructed_model.df, df)
+    reconstructed_model = model_type.model_validate(model_dict)
+    assert isinstance(reconstructed_model.df, frame_type)
+    assert_frame_equal(reconstructed_model.df.lazy(), df.lazy())
 
 
 def test_dict_violates_schema(df: pl.DataFrame) -> None:
@@ -124,12 +135,20 @@ def test_dict_violates_schema(df: pl.DataFrame) -> None:
         PydanticModel.model_validate(model_dict)
 
 
-def test_json_roundtrip(df: pl.DataFrame) -> None:
-    model = PydanticModel(df=df, other_field=42)
+@pytest.mark.parametrize(
+    ("model_type", "frame_type"),
+    [(PydanticModel, pl.DataFrame), (LazyPydanticModel, pl.LazyFrame)],
+)
+def test_json_roundtrip(
+    df: pl.DataFrame,
+    model_type: type[PydanticModel | LazyPydanticModel],
+    frame_type: type[pl.DataFrame | pl.LazyFrame],
+) -> None:
+    model = model_type.model_validate({"df": df, "other_field": 42})
     model_json = model.model_dump_json()
-    reconstructed_model = PydanticModel.model_validate_json(model_json)
-    assert isinstance(reconstructed_model.df, pl.DataFrame)
-    assert_frame_equal(reconstructed_model.df, df)
+    reconstructed_model = model_type.model_validate_json(model_json)
+    assert isinstance(reconstructed_model.df, frame_type)
+    assert_frame_equal(reconstructed_model.df.lazy(), df.lazy())
 
 
 def test_json_violates_schema(df: pl.DataFrame) -> None:
