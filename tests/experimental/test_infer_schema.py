@@ -222,6 +222,25 @@ def test_float_types() -> None:
     assert "dy.Float64()" in result
 
 
+def test_float_inf_and_nan() -> None:
+    df = pl.DataFrame(
+        {
+            "inf": [1.0, float("inf"), None],
+            "nan": [1.0, float("nan"), None],
+            "both": [float("-inf"), float("nan"), 1.0],
+            "inner": [[1.0], [float("nan")], [2.0]],
+        }
+    )
+    result = infer_schema(df, schema_name="FloatSchema")
+    expected = textwrap.dedent("""\
+        class FloatSchema(dy.Schema):
+            inf = dy.Float64(allow_inf=True, nullable=True)
+            nan = dy.Float64(allow_nan=True, nullable=True)
+            both = dy.Float64(allow_inf=True, allow_nan=True)
+            inner = dy.List(dy.Float64(allow_nan=True))""")
+    assert result == expected
+
+
 def test_invalid_schema_name_raises_error() -> None:
     df = pl.DataFrame({"col": [1]})
     with pytest.raises(
@@ -387,6 +406,10 @@ def test_column_sanitization_conflict_with_existing() -> None:
         pl.DataFrame(
             {"amount": pl.Series(["10.50"]).cast(pl.Decimal(precision=10, scale=2))}
         ),
+        # Special floats
+        pl.DataFrame({"a": [1.0, float("inf"), None], "b": [1.0, float("nan"), None]}),
+        pl.DataFrame({"a": [1.0, float("nan")]}, schema={"a": pl.Float32}),
+        pl.DataFrame({"a": [[1.0, float("nan")]], "b": [{"x": float("-inf")}]}),
         # Nested types
         pl.DataFrame({"nested_list": [[["a", "b"]]]}),
         pl.DataFrame({"nested_struct": [{"outer": {"inner": "value"}}]}),
