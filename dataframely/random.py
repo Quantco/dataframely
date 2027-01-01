@@ -84,9 +84,9 @@ class Generator:
         Returns:
             A series with `n` elements of dtype `Boolean`.
         """
-        return self.sample_float(
-            n, min=0, max=1, null_probability=null_probability
-        ) <= (p_true or 0.5)
+        probability = 0.5 if p_true is None else p_true
+        samples = self.sample_float(n, min=0, max=1, null_probability=null_probability)
+        return samples < probability
 
     def sample_float(
         self,

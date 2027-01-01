@@ -118,10 +118,24 @@ def test_sample_int(generator: Generator) -> None:
     assert math.isclose(samples.mean(), 2, abs_tol=0.01)  # type: ignore
 
 
-@pytest.mark.parametrize("p_true", [0, 0.1, 0.5, None, 0.9, 1.0])
-def test_sample_bool(generator: Generator, p_true: bool | None) -> None:
+@pytest.mark.parametrize("p_true", [0.1, 0.5, None, 0.9])
+def test_sample_bool(generator: Generator, p_true: float | None) -> None:
     samples = generator.sample_bool(100_000, p_true=p_true)
-    assert math.isclose(samples.mean(), p_true or 0.5, abs_tol=0.01)  # type: ignore
+    expected = 0.5 if p_true is None else p_true
+    assert math.isclose(samples.mean(), expected, abs_tol=0.01)  # type: ignore
+
+
+@pytest.mark.parametrize(("p_true", "expected"), [(0.0, False), (1.0, True)])
+@pytest.mark.parametrize("null_probability", [0.0, 0.25])
+def test_sample_bool_endpoints(
+    generator: Generator, p_true: float, expected: bool, null_probability: float
+) -> None:
+    samples = generator.sample_bool(
+        1_000, p_true=p_true, null_probability=null_probability
+    )
+    assert samples.dtype == pl.Boolean
+    assert (samples.null_count() > 0) == (null_probability > 0.0)
+    assert samples.drop_nulls().unique().to_list() == [expected]
 
 
 def test_sample_float(generator: Generator) -> None:
