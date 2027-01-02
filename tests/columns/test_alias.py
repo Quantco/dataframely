@@ -40,6 +40,34 @@ def test_alias_unset() -> None:
     assert no_alias_col.name == ""
 
 
+def test_empty_alias_is_a_column_name() -> None:
+    class BlankHeader(dy.Schema):
+        value = dy.Int64(alias="")
+
+    assert BlankHeader.column_names() == [""]
+    assert BlankHeader.value.name == ""
+    assert BlankHeader.is_valid(pl.DataFrame({"": [1, 2]}))
+
+
+def test_overriding_a_column_removes_its_empty_alias() -> None:
+    class Parent(dy.Schema):
+        value = dy.Int64(alias="")
+
+    class Child(Parent):
+        value = dy.Int64()
+
+    assert Parent.column_names() == [""]
+    assert Child.column_names() == ["value"]
+
+
+def test_duplicate_empty_alias() -> None:
+    with pytest.raises(ImplementationError, match="'' is duplicated"):
+
+        class Duplicate(dy.Schema):
+            first = dy.Int64(alias="")
+            second = dy.Int64(alias="")
+
+
 def test_duplicate_alias_same_schema() -> None:
     with pytest.raises(ImplementationError, match="'a' is duplicated"):
 

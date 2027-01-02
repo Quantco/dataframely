@@ -184,7 +184,8 @@ class SchemaMeta(ABCMeta):
             # Dynamically set the name of the column if it is a `Column` instance.
             # Also, we "register" the name of the schema that set the name.
             if isinstance(val, Column):
-                val._bind(f"{cls.__module__}:{cls.__name__}", val.alias or name)
+                col_name = name if val.alias is None else val.alias
+                val._bind(f"{cls.__module__}:{cls.__name__}", col_name)
             return val
 
     @staticmethod
@@ -211,7 +212,9 @@ class SchemaMeta(ABCMeta):
                 for parent_cls in base.__mro__:
                     parent_col = parent_cls.__dict__.get(attr)
                     if parent_col is not None and isinstance(parent_col, Column):
-                        keys_to_remove.add(parent_col.alias or attr)
+                        keys_to_remove.add(
+                            attr if parent_col.alias is None else parent_col.alias
+                        )
             for parent_key in keys_to_remove:
                 result.columns.pop(parent_key, None)
 
@@ -238,7 +241,8 @@ class SchemaMeta(ABCMeta):
             if attr.startswith("__"):
                 continue
             if isinstance(value, Column):
-                if (col_name := value.alias or attr) in result.columns:
+                col_name = attr if value.alias is None else value.alias
+                if col_name in result.columns:
                     raise ImplementationError(f"Column {col_name!r} is duplicated.")
                 result.columns[col_name] = value
             if isinstance(value, RuleFactory):
