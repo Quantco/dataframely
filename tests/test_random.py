@@ -138,6 +138,13 @@ def test_sample_bool_endpoints(
     assert samples.drop_nulls().unique().to_list() == [expected]
 
 
+def test_sample_bool_zero_draw(
+    generator: Generator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(generator, "sample_float", lambda *_, **__: pl.Series([0.0]))
+    assert generator.sample_bool(1, p_true=0.0).to_list() == [False]
+
+
 def test_sample_float(generator: Generator) -> None:
     samples = generator.sample_float(100_000, min=1, max=3)
     assert samples.min() >= 1  # type: ignore
